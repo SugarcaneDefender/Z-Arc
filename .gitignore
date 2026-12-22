@@ -1,0 +1,10 @@
+venv/
+bin/
+models/
+downloads/
+data/
+__pycache__/
+*.pyc
+config/config.json
+venv-voice/
+tools/
