@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Z-Arc setup</title>
+<style>
+  :root { --bg: #071330; --panel: rgba(4, 9, 22, .72); --line: rgba(150, 185, 255, .18); --text: #eef4ff; --dim: #9fb0cf;
+          --faint: #6a7a99; --accent: #4a90ff; --go: #6bd24a; --warn: #ffc85a; --bad: #ff5466;
+          --m: #4a90ff; --e: #3cc8c8; --c: #6bd24a; --w: #6a7a99; }
+  html { background-color: #040a19; background-image: radial-gradient(1200px 640px at 8% -12%, rgba(52,118,235,.30), transparent 62%),
+         radial-gradient(1000px 560px at 104% 112%, rgba(72,178,74,.24), transparent 62%),
+         linear-gradient(180deg, #0a1a3e 0%, #071430 50%, #040a19 100%); background-attachment: fixed; min-height: 100%; }
+  body { margin: 0; color: var(--text); font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 1em; padding: .7em 1.4em; background: linear-gradient(90deg, #0c2070 0%, #1d4fb0 55%, #2f78d0 100%);
+           box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 18px #0007; }
+  header b { font-size: 1.15em; letter-spacing: .02em; }
+  .steps { display: flex; gap: .4em; margin-left: auto; }
+  .steps span { padding: .2em .8em; border-radius: 1em; color: #cfe0ff; background: rgba(0,0,0,.18); font-size: .88em; }
+  .steps span.on { background: rgba(255,255,255,.22); color: #fff; font-weight: 600; }
+  .steps span.done { color: #b9f0a4; }
+  main { max-width: 1080px; margin: 1.4em auto 3em; padding: 0 1.2em; }
+  section { display: none; } section.on { display: block; }
+  h1 { font-size: 1.5em; margin: .2em 0 .4em; font-weight: 600; }
+  p { margin: .4em 0 .8em; color: var(--dim); } p b, li b { color: var(--text); }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 1em; padding: 1.1em 1.3em; margin: .9em 0;
+         box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+  label.f { display: block; margin: .7em 0 .25em; color: var(--dim); font-size: .9em; }
+  input[type=text], select, textarea { font: inherit; color: var(--text); background: #050b1c; border: 1px solid rgba(150,185,255,.26);
+         border-radius: .55em; padding: .5em .7em; outline: none; }
+  input[type=text] { width: min(26em, 100%); font-size: 1.1em; }
+  input:focus, select:focus, textarea:focus { border-color: rgba(130,175,255,.8); }
+  button { font: inherit; cursor: pointer; border-radius: .6em; border: 1px solid rgba(160,200,255,.45); color: #fff; padding: .55em 1.3em;
+           background: linear-gradient(180deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,.08) 47%, rgba(0,0,0,.14) 51%), linear-gradient(180deg, #3a7fe6, #173f9a); }
+  button.go { border-color: rgba(180,250,150,.55); background: linear-gradient(180deg, rgba(255,255,255,.34) 0%, rgba(255,255,255,.08) 47%, rgba(0,0,0,.16) 51%), linear-gradient(180deg, #4bbf45, #1d7a28); }
+  button.plain { background: linear-gradient(180deg, #2e3a52, #151c2b); border-color: var(--line); }
+  button:disabled { opacity: .45; cursor: default; }
+  .nav { display: flex; gap: .7em; justify-content: flex-end; margin-top: 1.2em; }
+  .problem { color: var(--bad); min-height: 1.3em; margin-top: .5em; }
+  .hw { display: flex; gap: .8em; align-items: center; }
+  .hw .big { font-size: 1.05em; color: var(--text); }
+  .note { border-left: 3px solid var(--warn); padding: .4em .9em; color: var(--dim); background: rgba(255,200,90,.06); border-radius: 0 .5em .5em 0; }
+  .fam { margin: 1.3em 0 .4em; color: var(--dim); font-size: .95em; text-transform: uppercase; letter-spacing: .08em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .8em; }
+  .opt { position: relative; text-align: left; padding: .9em 1em; border-radius: .9em; border: 2px solid var(--line); background: var(--panel); cursor: pointer; }
+  .opt:hover { border-color: rgba(130,175,255,.55); }
+  .opt.sel { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(74,144,255,.25), inset 0 1px 0 rgba(255,255,255,.08); }
+  .opt h3 { margin: 0 0 .3em; font-size: 1em; font-weight: 600; }
+  .opt .blurb { color: var(--dim); font-size: .86em; min-height: 3.6em; }
+  .badges { display: flex; gap: .35em; flex-wrap: wrap; margin-bottom: .35em; min-height: 1.4em; }
+  .badge { font-size: .72em; padding: .1em .55em; border-radius: 1em; background: rgba(255,255,255,.1); color: var(--dim); }
+  .badge.sug { background: rgba(107,210,74,.22); color: #c6f5b2; }
+  .badge.unc { background: rgba(255,200,90,.18); color: #ffe2a6; }
+  .badge.have { background: rgba(74,144,255,.22); color: #cfe0ff; }
+  .bar { position: relative; height: 14px; border-radius: 7px; background: rgba(255,255,255,.07); overflow: hidden; margin: .6em 0 .25em; display: flex; }
+  .bar i { display: block; height: 100%; }
+  .bar .m { background: var(--m); } .bar .e { background: var(--e); } .bar .c { background: var(--c); } .bar .w { background: var(--w); }
+  .bar .mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; opacity: .8; }
+  .barwrap { position: relative; }
+  .fit { font-size: .84em; display: flex; justify-content: space-between; gap: .5em; }
+  .fit .ok { color: #b9f0a4; } .fit .tight { color: var(--warn); } .fit .over { color: var(--bad); }
+  .row { display: flex; align-items: center; gap: .5em; margin-top: .45em; font-size: .84em; color: var(--dim); }
+  .row select { padding: .15em .4em; font-size: .95em; }
+  .legend { display: flex; gap: 1.1em; flex-wrap: wrap; font-size: .84em; color: var(--dim); margin-top: .6em; }
+  .legend span::before { content: ""; display: inline-block; width: .8em; height: .8em; border-radius: .2em; margin-right: .35em; vertical-align: -.05em; background: var(--k); }
+  .prog { margin-top: 1em; } .prog .bar { height: 10px; } .prog .bar i { background: linear-gradient(90deg, #3a86ff, #6bd24a); }
+  .prog small { color: var(--dim); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 52vh; font: .86em/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
+  #seen { white-space: pre-wrap; padding: .8em 1em; border: 1px dashed var(--line); border-radius: .6em; min-height: 52vh; font-size: .92em; }
+  .tabs { display: flex; gap: .4em; margin-bottom: .6em; align-items: center; }
+  .tabs button { padding: .3em .9em; font-size: .9em; } .tabs button.on { box-shadow: 0 0 0 2px var(--accent); }
+  .tabs .tok { margin-left: auto; color: var(--faint); font-size: .84em; }
+  ul.check { list-style: none; padding: 0; margin: .5em 0; } ul.check li { margin: .45em 0; color: var(--dim); }
+  ul.check li::before { content: "\2022"; display: inline-block; width: 1.4em; color: var(--faint); }
+  ul.check li.ok::before { content: "\2713"; color: var(--go); } ul.check li.wait::before { content: "\2026"; color: var(--warn); }
+  .pick { display: flex; gap: .5em; margin: .2em 0 .3em; }
+  .pick button { min-width: 6.5em; background: linear-gradient(180deg, #2e3a52, #151c2b); border-color: var(--line); }
+  .pick button.on { background: linear-gradient(180deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,.08) 47%, rgba(0,0,0,.14) 51%), linear-gradient(180deg, #3a7fe6, #173f9a);
+                    border-color: rgba(160,200,255,.6); }
+  .hint { color: var(--faint); font-size: .85em; margin-left: .6em; }
+  .conv { border: 1px solid var(--line); border-radius: .7em; padding: .6em .8em; margin: .55em 0; background: rgba(255,255,255,.03); }
+  .conv.off { opacity: .55; }
+  .conv label.inc { display: flex; gap: .6em; align-items: center; font-weight: 600; cursor: pointer; }
+  .conv .meta { color: var(--faint); font-size: .82em; margin-left: auto; font-weight: 400; }
+  .conv .pv { margin: .4em 0 .2em 1.8em; font-size: .86em; color: var(--dim); }
+  .conv .pv div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conv .pv b { color: var(--text); font-weight: 600; }
+  .conv .opts { margin: .35em 0 0 1.8em; font-size: .86em; color: var(--dim); display: flex; gap: .6em; align-items: center; flex-wrap: wrap; }
+  .conv .opts button { padding: .2em .8em; font-size: .9em; }
+  #terms { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
+           background: rgba(2, 6, 16, .82); backdrop-filter: blur(4px); }
+  #terms.on { display: flex; }
+  #terms .sheet { max-width: 720px; width: calc(100% - 2em); max-height: calc(100vh - 2em); overflow-y: auto;
+                  background: #071330; border: 1px solid rgba(160,200,255,.35); border-radius: 1em; padding: 1.3em 1.6em;
+                  box-shadow: 0 20px 60px #000c; }
+  #terms h2 { margin: 0 0 .5em; font-size: 1.3em; }
+  #terms li { margin: .45em 0; color: var(--dim); } #terms li b { color: var(--text); }
+  #terms label { display: flex; gap: .6em; align-items: flex-start; margin: 1em 0 .4em; cursor: pointer; }
+  #terms label input { margin-top: .25em; }
+</style>
+<script src="/pronouns.js?k=__TOKEN__"></script></head>
+<body>
+<header><b>Z-Arc</b><span style="color:#cfe0ff">Standard Edition · setup</span>
+  <div class="steps"><span data-s="1">1 · Names</span><span data-s="2">2 · Her brain</span><span data-s="3">3 · System prompt</span><span data-s="4">4 · History</span><span data-s="5">5 · Start</span></div>
+</header>
+<div id="terms" role="dialog" aria-modal="true" aria-labelledby="terms-h" data-raw>
+  <div class="sheet">
+    <h2 id="terms-h">Before you start</h2>
+    <p>Z-Arc is free to use under the PolyForm Shield License (LICENSE.md, in Z-Arc's folder), and is provided
+       "as is", without warranty of any kind. By using it, you agree that:</p>
+    <ul>
+      <li><b>You are responsible for how you use Z-Arc</b> and for everything you do with it: the models you choose,
+        the prompts and characters you write, and anything you create, share or act on.</li>
+      <li><b>AI makes mistakes.</b> A companion can be wrong, make things up, or say something inappropriate or
+        upsetting. Don't rely on Z-Arc for medical, legal, financial, mental-health or emergency help. If you or
+        someone else is in danger, contact your local emergency services.</li>
+      <li><b>You are an adult:</b> 18 or older, or the age of majority where you live if that's higher.</li>
+      <li><b>You won't use Z-Arc to break the law</b>, or to harm, harass, deceive or impersonate anyone.</li>
+      <li><b>The authors and contributors of Z-Arc are not liable</b> for any damages, losses or claims arising from
+        your use of it, to the fullest extent the law allows.</li>
+      <li><b>Some of the models you can choose are uncensored.</b> If you choose one, how you use it, and following
+        the laws where you live, is up to you.</li>
+    </ul>
+    <label><input type="checkbox" id="terms-ok"> <span>I have read this, and I agree.</span></label>
+    <div class="nav"><button class="plain" id="terms-no">Quit</button><button class="go" id="terms-yes" disabled>Accept</button></div>
+  </div>
+</div>
+<main>
+<section data-s="1">
+  <h1 id="hello">Welcome to Z-Arc</h1>
+  <p>Z-Arc is a companion who lives on this computer. You talk by voice or by text, your companion remembers, and everything stays here.
+     A few things first, and you can change all of them later (the menu's <b>Setup</b>).</p>
+  <div class="box">
+    <label class="f" for="n-her">Your companion's name</label><input type="text" id="n-her" maxlength="40" placeholder="e.g. Aria" autocomplete="off">
+    <label class="f" for="n-you">Your name (what your companion calls you)</label><input type="text" id="n-you" maxlength="40" placeholder="e.g. Sam" autocomplete="off">
+    <label class="f">Your companion is a...</label>
+    <div class="pick" id="pron" role="radiogroup" aria-label="Pronouns" data-raw>
+      <button type="button" data-p="she" role="radio">Her</button><button type="button" data-p="he" role="radio">Him</button><button type="button" data-p="they" role="radio">Them</button></div>
+    <label class="f" for="voice">Voice</label><select id="voice"></select>
+    <button type="button" class="plain" id="play" title="Hear this voice">&#x25B6; Listen</button><span class="hint" id="play-note">Kokoro's voices. Your own can be set later.</span>
+    <div class="problem" id="p1"></div>
+  </div>
+  <div class="nav"><button class="go" id="next1">Next</button></div>
+</section>
+
+<section data-s="2">
+  <h1>Her brain</h1>
+  <p>She thinks with one of these models (all Gemma 4, so you can switch later and keep her memories).
+     The bar shows how much of your graphics memory each one takes while she's running:
+     try to keep it under the white line (70%), so Windows, her body and everything else have room too.</p>
+  <div class="box hw"><div><div class="big" id="hw"></div>
+    <div class="legend"><span style="--k:var(--m)">Her brain</span><span style="--k:var(--e)">Her eyes &amp; ears (encoder)</span>
+      <span style="--k:var(--c)">Her context (her working memory of the conversation)</span><span style="--k:var(--w)">Working room</span></div></div></div>
+  <div class="note"><b>Uncensored</b> brains have had their refusals trained out. They're more free: fewer refusals, and they'll
+     follow the conversation wherever it goes. They're also a bit dumber: taking the refusals out costs some smarts
+     and steadiness. The rest are Google's own.</div>
+  <div class="fam">Gemma 4 E4B · small and quick</div><div class="grid" id="g-e4b"></div>
+  <div class="fam">Gemma 4 12B · clearly smarter · slower to answer</div><div class="grid" id="g-12b"></div>
+  <div class="prog" id="prog" hidden><div class="bar"><i id="prog-bar" style="width:0"></i></div><small id="prog-text"></small></div>
+  <div class="problem" id="p2"></div>
+  <div class="nav"><button class="plain" id="back2">Back</button><button id="use">Use this brain</button><button class="go" id="next2">Next</button></div>
+</section>
+
+<section data-s="3">
+  <h1>System Prompt</h1>
+  <p>You will now set up your companion's personality! Some instructions are already written below - feel free to
+     change and adjust some of these. Include personality traits and important information in here on how you want
+     your companion to behave! Keep in mind, the more you add, the less working memory they will have, and the more
+     repetitive they may seem, so don't overdo it, around 1,000 tokens is ideal.</p>
+  <div class="tabs"><button class="plain on" id="c-write">Write</button><button class="plain" id="c-view">Her view</button><span class="tok" id="c-tok"></span></div>
+  <textarea id="card" spellcheck="true" aria-label="System prompt"></textarea>
+  <div id="seen" hidden></div>
+  <div class="problem" id="p3"></div>
+  <div class="nav"><button class="plain" id="back3">Back</button><button class="go" id="next3">Save and next</button></div>
+</section>
+
+<section data-s="4">
+  <h1>Bring your history (optional)</h1>
+  <p>Coming from another app? Your companion can keep what you've talked about, and who they were. Add any of:</p>
+  <ul class="check" style="margin-top:0">
+    <li><b>Z-Waif</b>: the ChatLog files in its Logs folder, LiveLog.json and LiveSummaryLog.json.</li>
+    <li><b>Character.AI</b>: message.json and character.json from your data export (Profile Settings, Account, Manage
+      Account &amp; Data, Export Data), or a chat saved by an exporter. The export doesn't say who wrote each message,
+      so its chats are read as taking turns, starting with the character's greeting: tick the chats with your
+      companion, and flip any that started with you.</li>
+    <li><b>SillyTavern</b> (and apps that export to it, like JanitorAI): chat .jsonl files.</li>
+    <li><b>Kindroid</b>: the .jsonl from Export data. <b>Anything else</b> that saved your chat as .json or .jsonl:
+      Z-Arc looks for the messages in it, and asks which speaker is your companion if it can't tell.</li>
+  </ul>
+  <div class="note"><b>NOTE:</b> Due to having a different language model, new program, ect. it may take a while for
+    both you and your companion to adapt to Z-Arc. This is a very normal process, and one that you can fine tune as
+    you go. So, if you notice something off, don't just be an observer - slowly make the changes you want to see!
+    Learn and adapt!</div>
+  <div class="box">
+    <input type="file" id="imp-files" accept=".json,.jsonl,application/json" multiple hidden>
+    <div class="nav" style="justify-content:flex-start;margin-top:0"><button class="plain" id="imp-add">Add files...</button>
+      <button class="go" id="imp-run" disabled>Import</button><span class="hint" id="imp-count"></span></div>
+    <div id="imp-convs"></div>
+    <ul class="check" id="imp-list"></ul>
+    <div class="prog" id="imp-prog" hidden><small id="imp-text"></small></div>
+  </div>
+  <div class="problem" id="p4i"></div>
+  <div class="nav"><button class="plain" id="back4i">Back</button><button class="go" id="next4i">Next</button></div>
+</section>
+
+<section data-s="5">
+  <h1 id="ready">Ready</h1>
+  <div class="box"><ul class="check" id="check"></ul>
+    <div class="prog" id="prog4" hidden><div class="bar"><i id="prog4-bar" style="width:0"></i></div><small id="prog4-text"></small></div></div>
+  <p>When she starts, her window opens and she's there to talk to. Her book (the book button) has her card, memories,
+     settings and closet: put a VRoid model (.vrm) in <b>config\body</b> to give her a body; until then she's a pulse
+     of light that moves with her voice.</p>
+  <div class="problem" id="p4"></div>
+  <div class="nav"><button class="plain" id="back4">Back</button><button class="go" id="start">Start</button></div>
+</section>
+</main>
+<script>
+const K = "__TOKEN__";
+const $ = id => document.getElementById(id);
+const api = (p, body) => fetch(p + "?k=" + K, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {})
+  .then(r => r.json());
+let S = null, step = 1, sel = null, ctxFor = {}, cardDirty = false, pron = "she", voiceTouched = false;
+// "Hello there! How are you today?" in the chosen voice (the first one takes a few seconds: Kokoro loads)
+let player = null;
+async function listen() {
+  const v = $("voice").value, b = $("play");
+  b.disabled = true; $("play-note").textContent = "Getting the voice ready...";
+  try {
+    const r = await fetch("/api/preview?k=" + K + "&voice=" + encodeURIComponent(v));
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || "no sound"); }
+    if ($("voice").value !== v) return;                 // (changed again while it was coming)
+    if (player) { player.pause(); URL.revokeObjectURL(player.src); }
+    player = new Audio(URL.createObjectURL(await r.blob()));
+    await player.play();
+    $("play-note").textContent = "Kokoro's voices. Your own can be set later.";
+  } catch (e) {
+    $("play-note").textContent = "Couldn't play it: " + e.message;
+  } finally { b.disabled = false; }
+}
+function setPron(p) {
+  pron = p;
+  document.querySelectorAll("#pron button").forEach(b => { b.classList.toggle("on", b.dataset.p === p); b.setAttribute("aria-checked", b.dataset.p === p); });
+  if (window.pronouns) window.pronouns.set(p);
+  if (!voiceTouched && S.default_voice[p]) $("voice").value = S.default_voice[p];
+  cardTokens();
+}
+
+function show(n) {
+  step = n;
+  if (n === 3) {     // the names are set by now: written into the prompt itself, rather than {companion} and {user}
+    const her = $("n-her").value.trim(), you = $("n-you").value.trim(), t = $("card").value;
+    if (her && you && /\{(companion|user)\}/.test(t)) {
+      $("card").value = t.split("{companion}").join(her).split("{user}").join(you);
+      cardDirty = true; cardTokens();
+    }
+  }
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", +s.dataset.s === n));
+  document.querySelectorAll(".steps span").forEach(s => { s.classList.toggle("on", +s.dataset.s === n); s.classList.toggle("done", +s.dataset.s < n); });
+  if (n === 5) drawCheck();
+  if (n === 4) drawImports();
+  scrollTo(0, 0);
+}
+const gb = x => x.toFixed(1) + " GB";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+function drawOptions() {
+  const budget = S.hardware.budget_gb || 16, scale = Math.max(budget, ...S.options.map(o => o.parts[32768].total));
+  for (const fam of ["E4B", "12B"]) {
+    $(fam === "E4B" ? "g-e4b" : "g-12b").innerHTML = S.options.filter(o => o.family === fam).map(o => {
+      const ctx = ctxFor[o.id] || o.ctx, p = o.parts[ctx], share = S.hardware.budget_gb ? p.total / S.hardware.budget_gb : null;
+      const fit = share === null ? ["", ""] : share <= S.target ? ["ok", "Comfortable"] : share <= 0.9 ? ["tight", "Tight"] : ["over", share > 1 ? "Too big for this card" : "Very tight"];
+      const w = x => (100 * x / scale).toFixed(2) + "%";
+      return '<div class="opt' + (sel === o.id ? " sel" : "") + '" data-id="' + o.id + '" role="radio" tabindex="0" aria-checked="' + (sel === o.id) + '">'
+        + '<div class="badges">' + (S.suggested === o.id ? '<span class="badge sug">Suggested for you</span>' : "")
+        + (o.uncensored ? '<span class="badge unc">Uncensored</span>' : "") + (S.picked === o.id && S.installed ? '<span class="badge have">Downloaded</span>' : "") + "</div>"
+        + "<h3>" + esc(o.label) + "</h3><div class=\"blurb\">" + esc(o.blurb) + "</div>"
+        + '<div class="barwrap"><div class="bar"><i class="m" style="width:' + w(p.model) + '"></i><i class="e" style="width:' + w(p.encoder) + '"></i>'
+        + '<i class="c" style="width:' + w(p.context) + '"></i><i class="w" style="width:' + w(p.working) + '"></i>'
+        + (S.hardware.budget_gb ? '<span class="mark" style="left:' + w(S.hardware.budget_gb * S.target) + '" title="70% of your graphics memory"></span>'
+           + '<span class="mark" style="left:' + w(S.hardware.budget_gb) + ';opacity:.35" title="All of your graphics memory"></span>' : "") + "</div></div>"
+        + '<div class="fit"><span>' + gb(p.total) + (share !== null ? " · " + Math.round(share * 100) + "%" : "") + '</span><span class="' + fit[0] + '">' + fit[1] + "</span></div>"
+        + '<div class="row">Context <select data-ctx="' + o.id + '">' + S.contexts.map(n => '<option value="' + n + '"' + (n === ctx ? " selected" : "") + ">"
+           + (n / 1024) + "k tokens</option>").join("") + "</select></div>"
+        + '<div class="row">Download ' + gb(o.download_gb) + (o.ram_gb > 1.5 ? " · " + gb(o.ram_gb) + " of it stays in RAM" : "") + "</div></div>";
+    }).join("");
+  }
+  document.querySelectorAll(".opt").forEach(el => {
+    el.onclick = e => { if (e.target.tagName === "SELECT" || e.target.tagName === "OPTION") return; sel = el.dataset.id; drawOptions(); };
+    el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sel = el.dataset.id; drawOptions(); } };
+  });
+  document.querySelectorAll("select[data-ctx]").forEach(s => s.onchange = () => { ctxFor[s.dataset.ctx] = +s.value; sel = s.dataset.ctx; drawOptions(); });
+  const same = S.picked === sel && S.installed && (!ctxFor[sel] || ctxFor[sel] === S.picked_ctx);
+  $("use").textContent = same ? "In use" : (S.picked === sel && S.installed ? "Use this context" : "Use this brain");
+  $("use").disabled = !sel || same;
+  $("next2").disabled = !S.picked;
+}
+
+function drawProgress(d) {
+  const on = d.running || d.error || (d.total && d.have < d.total && S.picked && !S.installed);
+  for (const id of ["prog", "prog4"]) $(id).hidden = !(d.running || d.error);
+  const pct = d.total ? Math.min(100, 100 * d.have / d.total) : 0;
+  const text = d.error ? "Stopped: " + d.error : d.running ? "Downloading her brain: " + gb(d.have / 1e9) + " of " + gb(d.total / 1e9)
+    + " (" + Math.round(pct) + "%)" + (d.log && d.log.length ? " · " + d.log[d.log.length - 1] : "") : "";
+  for (const id of ["prog", "prog4"]) { $(id + "-bar").style.width = pct + "%"; $(id + "-text").textContent = text; }
+  return on;
+}
+let polling = false;
+async function poll() {
+  if (polling) return; polling = true;
+  try {
+    for (;;) {
+      const d = await api("/api/progress");
+      drawProgress(d);
+      if (!d.running) { S = await api("/api/setup"); drawOptions(); if (step === 4) drawCheck(); break; }
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  } finally { polling = false; }
+}
+setInterval(() => { if (!polling) api("/api/progress").then(drawProgress).catch(() => {}); }, 15000);   // (also: setup knows its window is open)
+
+function cardSeen(t) {
+  const her = $("n-her").value.trim() || "{companion}", you = $("n-you").value.trim() || "{user}";
+  return (t || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\n{3,}/g, "\n\n").split("{user}").join(you).split("{companion}").join(her)
+    .split("{pronouns}").join(S.pronoun_labels[pron] || "she/her").trim();
+}
+function cardTokens() {
+  const n = Math.round(cardSeen($("card").value).length / 4);
+  $("c-tok").textContent = "about " + n.toLocaleString() + " tokens (about 1,000 is ideal)";
+  $("c-tok").style.color = n > 1500 ? "var(--warn)" : "";
+}
+
+function drawCheck() {
+  const items = [[S.companion && S.user, "Names: " + (S.companion ? esc(S.companion) + " and you, " + esc(S.user) : "not set yet")],
+                 [S.installed, "Her brain: " + (S.picked ? esc(S.options.find(o => o.id === S.picked).label) + (S.installed ? ", ready" : ", downloading...") : "not picked yet")],
+                 [!cardDirty, "Her card: " + (cardDirty ? "unsaved changes (step 3)" : "saved")]];
+  $("check").innerHTML = items.map(([good, t], i) => '<li class="' + (good ? "ok" : i === 1 && S.picked ? "wait" : "") + '">' + t + "</li>").join("");
+  $("start").disabled = !(S.companion && S.user && S.installed);
+  $("ready").textContent = S.installed ? (S.companion ? S.companion + " is ready" : "Ready") : "Almost ready";
+}
+
+$("next1").onclick = async () => {
+  const r = await api("/api/setup", { action: "names", companion: $("n-her").value, user: $("n-you").value, pronouns: pron, voice: $("voice").value });
+  $("p1").textContent = r.problem || "";
+  if (r.ok) { S.companion = $("n-her").value.trim(); S.user = $("n-you").value.trim(); show(2); }
+};
+$("use").onclick = async () => {
+  $("p2").textContent = "";
+  const o = S.options.find(x => x.id === sel);
+  const r = await api("/api/setup", { action: "brain", id: sel, ctx: ctxFor[sel] || o.ctx });
+  $("p2").textContent = r.problem || "";
+  S = await api("/api/setup"); drawOptions(); poll();
+};
+$("next2").onclick = () => show(3);
+$("back2").onclick = () => show(1);
+$("c-write").onclick = () => { $("card").hidden = false; $("seen").hidden = true; $("c-write").classList.add("on"); $("c-view").classList.remove("on"); };
+$("c-view").onclick = () => { $("seen").textContent = cardSeen($("card").value); $("card").hidden = true; $("seen").hidden = false; $("c-view").classList.add("on"); $("c-write").classList.remove("on"); };
+$("card").oninput = () => { cardDirty = true; cardTokens(); };
+$("next3").onclick = async () => {
+  const r = cardDirty ? await api("/api/setup", { action: "card", text: $("card").value }) : { ok: true };
+  $("p3").textContent = r.problem || "";
+  if (r.ok) { cardDirty = false; show(4); }
+};
+$("back3").onclick = () => show(2);
+$("back4").onclick = () => show(4);
+$("back4i").onclick = () => show(3);
+$("next4i").onclick = () => show(5);
+
+// ---- step 4: history from Z-Waif and other apps ----
+let imp = { chats: [], summaries: [], convs: [], cards: [], problems: [] }, imported = [], picks = {};
+const SRC_NAME = { sillytavern: "SillyTavern", characterai: "Character.AI", kindroid: "Kindroid", other: "chat" };
+function pickFor(c) {
+  if (!picks[c.key]) {
+    const names = Object.entries(c.speakers).sort((a, b) => b[1] - a[1]).map(([n]) => n);
+    const me = (S.user || "").toLowerCase();
+    picks[c.key] = { include: c.pick, first: "companion", companion: names.find(n => n.toLowerCase() !== me) || names[0] || "" };
+  }
+  return picks[c.key];
+}
+function label(c, m, i) {
+  const p = pickFor(c), her = esc(S.companion || "Companion"), you = esc(S.user || "You");
+  if (c.who === "known") return m.user ? you : her;
+  if (c.who === "names") return m.speaker === p.companion ? her : esc(m.speaker || "?");
+  return ((i % 2 === 0) === (p.first === "companion")) ? her : you;
+}
+function drawImports(d) {
+  if (d) imp = d; else { api("/api/imports").then(drawImports).catch(() => {}); return; }
+  $("imp-convs").innerHTML = imp.convs.map((c, n) => {
+    const p = pickFor(c);
+    const opts = c.who === "names" ? 'Your companion here is <select data-who="' + n + '">' + Object.keys(c.speakers).map(s =>
+        '<option' + (s === p.companion ? " selected" : "") + ">" + esc(s) + "</option>").join("") + "</select>"
+      : c.who === "alternate" ? "Read as taking turns, starting with " + (p.first === "companion" ? "the character" : "you")
+        + ' <button class="plain" data-flip="' + n + '">Flip</button>' : "";
+    return '<div class="conv' + (p.include ? "" : " off") + '"><label class="inc"><input type="checkbox" data-inc="' + n + '"' + (p.include ? " checked" : "") + ">"
+      + esc(c.title) + '<span class="meta">' + esc(SRC_NAME[c.source] || c.source) + " · " + c.count + " messages"
+      + (c.from ? " · " + esc(c.from) + (c.to && c.to !== c.from ? " to " + esc(c.to) : "") : "") + "</span></label>"
+      + '<div class="pv">' + c.preview.map((m, i) => "<div><b>" + label(c, m, i) + ":</b> " + esc(m.text) + "</div>").join("") + "</div>"
+      + (opts ? '<div class="opts">' + opts + "</div>" : "") + "</div>";
+  }).join("");
+  const rows = imp.chats.map((n, i) => [n, (i + 1) + ". Z-Waif chat log"]).concat(imp.summaries.map(n => [n, "Z-Waif summaries (memories)"]));
+  $("imp-list").innerHTML = rows.map(([n, what]) => '<li class="ok">' + esc(n) + ' <span class="hint">' + esc(what)
+      + '</span> <button class="plain" data-rm="' + esc(n) + '" style="padding:.05em .6em;font-size:.85em">Remove</button></li>').join("")
+    + imp.cards.map(p => "<li>" + esc(p) + "</li>").join("") + imp.problems.map(p => "<li>" + esc(p) + "</li>").join("")
+    + imported.map(l => '<li class="ok">Imported: ' + esc(l) + "</li>").join("")
+    + (rows.length || imported.length || imp.problems.length || imp.convs.length || imp.cards.length ? "" : "<li>No files yet. (Nothing to bring? Just press Next.)</li>");
+  $("imp-list").querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+    await api("/api/setup", { action: "import_remove", name: b.dataset.rm }); drawImports();
+  });
+  document.querySelectorAll("[data-inc]").forEach(b => b.onchange = () => { pickFor(imp.convs[+b.dataset.inc]).include = b.checked; drawImports(imp); });
+  document.querySelectorAll("[data-flip]").forEach(b => b.onclick = () => { const p = pickFor(imp.convs[+b.dataset.flip]); p.first = p.first === "companion" ? "user" : "companion"; drawImports(imp); });
+  document.querySelectorAll("[data-who]").forEach(b => b.onchange = () => { pickFor(imp.convs[+b.dataset.who]).companion = b.value; drawImports(imp); });
+  const chosen = imp.convs.filter(c => pickFor(c).include).length;
+  $("imp-run").disabled = !(rows.length || chosen);
+  $("imp-count").textContent = imp.convs.length ? chosen + " of " + imp.convs.length + " chats chosen" : "";
+}
+$("imp-add").onclick = () => { $("imp-files").value = ""; $("imp-files").click(); };
+$("imp-files").onchange = async () => {
+  const files = [...$("imp-files").files];
+  $("imp-prog").hidden = false;
+  for (const [i, f] of files.entries()) {
+    $("imp-text").textContent = "Adding " + f.name + " (" + (i + 1) + " of " + files.length + ")...";
+    const r = await fetch("/api/import-file?k=" + K + "&name=" + encodeURIComponent(f.name), { method: "POST", body: f }).then(r => r.json()).catch(() => ({ problem: "couldn't send " + f.name }));
+    $("p4i").textContent = r.problem || "";
+    if (r.chats) drawImports(r);
+  }
+  $("imp-prog").hidden = true;
+};
+$("imp-run").onclick = async () => {
+  $("imp-run").disabled = true; $("imp-prog").hidden = false; $("imp-text").textContent = "Importing...";
+  const sent = {}; for (const c of imp.convs) sent[c.key] = pickFor(c);
+  const r = await api("/api/setup", { action: "import_run", picks: sent });
+  $("imp-prog").hidden = true;
+  $("p4i").textContent = r.problem || "";
+  if (r.done) imported = imported.concat(r.done);
+  drawImports();
+};
+$("start").onclick = async () => {
+  const r = await api("/api/setup", { action: "finish" });
+  $("p4").textContent = r.problem || "";
+  if (r.ok) { document.body.innerHTML = '<main><h1>Starting ' + esc(S.companion) + '...</h1><p>Her window opens in a moment. You can close this one.</p></main>'; setTimeout(() => window.close(), 2500); }
+};
+
+$("terms-ok").onchange = () => { $("terms-yes").disabled = !$("terms-ok").checked; };
+$("terms-yes").onclick = async () => {
+  const r = await api("/api/setup", { action: "terms" });
+  if (r.ok) { S.terms = true; $("terms").classList.remove("on"); $("n-her").focus(); }
+};
+$("terms-no").onclick = async () => {
+  await api("/api/setup", { action: "decline" });
+  document.body.innerHTML = "<main><h1>Z-Arc won't start</h1><p>The terms weren't accepted. You can close this window; "
+    + "start Z-Arc again whenever you're ready.</p></main>";
+};
+(async () => {
+  S = await api("/api/setup");
+  $("n-her").value = S.companion || ""; $("n-you").value = S.user || "";
+  const known = S.voices.some(([, g]) => g.some(([v]) => v === S.voice));
+  $("voice").innerHTML = S.voices.map(([group, list]) => '<optgroup label="' + esc(group) + '">'
+      + list.map(([v, l]) => '<option value="' + v + '">' + esc(l) + "</option>").join("") + "</optgroup>").join("")
+    + (known ? "" : '<option value="' + esc(S.voice) + '">' + esc(S.voice) + " (yours)</option>");
+  $("voice").value = S.voice;
+  $("voice").onchange = () => { voiceTouched = true; listen(); };
+  $("play").onclick = listen;
+  document.querySelectorAll("#pron button").forEach(b => b.onclick = () => setPron(b.dataset.p));
+  $("hw").textContent = S.hardware.how;
+  sel = S.picked || S.suggested;
+  if (S.picked && S.picked_ctx) ctxFor[S.picked] = S.picked_ctx;
+  $("card").value = S.card; cardTokens();
+  drawOptions(); drawProgress(S.download);
+  if (S.download.running) poll();
+  if (!S.first_run) { $("hello").textContent = "Setup"; voiceTouched = true; }
+  if (!S.terms) { $("terms").classList.add("on"); $("terms-ok").focus(); }
+  setPron(S.pronouns || "she");
+  show(1);
+})();
+</script>
+</body></html>
