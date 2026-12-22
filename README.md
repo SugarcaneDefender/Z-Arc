@@ -1,3 +1,5 @@
+# YOU FOUND IT! GOOD JOB! I need to clean up this README, and some testing before release. Feel free to try it out!
+
 # Z-Arc Standard Edition
 
 A companion who lives on your computer. She talks with you by voice and by text, hears your actual voice,
