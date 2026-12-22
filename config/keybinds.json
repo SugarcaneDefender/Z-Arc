@@ -1,0 +1,9 @@
+[
+    ["GRAVE", "Input Lock 1"],
+    ["BACKSLASH", "Input Lock 2"],
+    ["RIGHT_CTRL", "Speak Toggle"],
+    ["Q", "Semi Auto Chat"],
+    ["R", "Soft Reset"],
+    ["RIGHT_ALT", "Interrupt"],
+    ["W", "Wake"]
+]

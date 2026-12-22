@@ -1,0 +1,11 @@
+{
+  "kind": "sound",
+  "enabled": true,
+  "exact": false,
+  "synonyms": [
+    "hums",
+    "humming"
+  ],
+  "emote": "",
+  "hint": ""
+}

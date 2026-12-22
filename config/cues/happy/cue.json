@@ -1,0 +1,19 @@
+{
+  "kind": "feeling",
+  "enabled": true,
+  "exact": false,
+  "synonyms": [
+    "happily",
+    "cheerful",
+    "cheerfully",
+    "joyful",
+    "smiling"
+  ],
+  "voice": {
+    "speed": 1.04,
+    "pitch": 0.6,
+    "volume": 0.5
+  },
+  "emote": "",
+  "hint": ""
+}

@@ -1,0 +1,6 @@
+# Hearing (Stage 2). Installed separately so a problem here never blocks the rest of Z-Arc.
+# openvino-genai brings OpenVINO itself; its usage reporting is blocked by Z-Arc (zarc/hearing/privacy.py).
+numpy>=1.24
+sounddevice>=0.4.6
+keyboard==0.13.5
+openvino-genai>=2025.2

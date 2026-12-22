@@ -1,0 +1,12 @@
+{
+  "kind": "action",
+  "enabled": true,
+  "exact": true,
+  "synonyms": [
+    "resting",
+    "break",
+    "nap"
+  ],
+  "emote": "",
+  "hint": "If you're overwhelmed or need a break, write [rest] (or [rest: why]). You'll stop listening until {user} wakes you, and you can tell {user} why when you're back."
+}

@@ -1,0 +1,3 @@
+# Her Discord module (off by default; discord.enabled in config.json). Installed separately so a problem
+# here never blocks the rest of Z-Arc. discord.py talks only to Discord itself.
+discord.py>=2.5

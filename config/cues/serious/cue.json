@@ -1,0 +1,17 @@
+{
+  "kind": "feeling",
+  "enabled": true,
+  "exact": false,
+  "synonyms": [
+    "seriously",
+    "firm",
+    "firmly"
+  ],
+  "voice": {
+    "speed": 0.96,
+    "pitch": -0.5,
+    "volume": 0.0
+  },
+  "emote": "",
+  "hint": ""
+}

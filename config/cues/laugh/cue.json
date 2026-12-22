@@ -1,0 +1,16 @@
+{
+  "kind": "sound",
+  "enabled": true,
+  "exact": false,
+  "synonyms": [
+    "laughs",
+    "laughing",
+    "giggle",
+    "giggles",
+    "chuckle",
+    "chuckles",
+    "haha"
+  ],
+  "emote": "",
+  "hint": ""
+}

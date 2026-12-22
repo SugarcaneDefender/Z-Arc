@@ -1,0 +1,20 @@
+{
+  "kind": "prune",
+  "enabled": true,
+  "exact": true,
+  "synonyms": [
+    "thoughts",
+    "thinking",
+    "thinks",
+    "inner thought",
+    "inner thoughts",
+    "internal",
+    "inner monologue",
+    "action",
+    "actions",
+    "narration",
+    "narrating"
+  ],
+  "emote": "",
+  "hint": ""
+}

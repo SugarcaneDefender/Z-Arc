@@ -1,0 +1,19 @@
+{
+  "kind": "feeling",
+  "enabled": true,
+  "exact": false,
+  "synonyms": [
+    "nervously",
+    "shy",
+    "shyly",
+    "anxious",
+    "flustered"
+  ],
+  "voice": {
+    "speed": 1.06,
+    "pitch": 0.5,
+    "volume": -3.0
+  },
+  "emote": "",
+  "hint": ""
+}

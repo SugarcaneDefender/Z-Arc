@@ -1,0 +1,14 @@
+{
+  "kind": "action",
+  "enabled": true,
+  "exact": true,
+  "synonyms": [
+    "looks",
+    "looking",
+    "peek",
+    "glance",
+    "camera"
+  ],
+  "emote": "",
+  "hint": ""
+}

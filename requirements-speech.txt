@@ -1,0 +1,15 @@
+# Her voice (Stage 3), installed into its own environment (venv-voice, Python 3.10-3.12) by install.bat.
+# PyTorch (CPU) is installed first. Kokoro-82M, Apache 2.0.
+kokoro==0.7.16
+misaki[en]>=0.7.16
+# The English language model Kokoro's text front-end needs; installed now so it never downloads at run time.
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+# Playback on the Windows default output (or the one in speech.output_device)
+sounddevice
+# The voice designer's effects (pitch, formant, monotone): WORLD vocoder, MIT. pyworld still
+# imports pkg_resources, which setuptools 81 removed.
+pyworld
+scipy
+setuptools<81
+# Soundboard: FLAC/OGG/MP3 files (WAV works without it)
+soundfile

@@ -1,0 +1,13 @@
+{
+  "kind": "action",
+  "enabled": true,
+  "exact": true,
+  "synonyms": [
+    "remember",
+    "remembering",
+    "recalling",
+    "recalls"
+  ],
+  "emote": "",
+  "hint": "Only when you really need a detail you can't remember, write [recall] (more of a memory that just came to mind, or else whatever's being talked about), [recall: topic] (something specific), or [recall: last] (the memory from your previous turn). Add deep to see the conversation around it. Once is enough; what comes back is for you alone."
+}

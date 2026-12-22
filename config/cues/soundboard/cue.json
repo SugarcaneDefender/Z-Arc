@@ -1,0 +1,11 @@
+{
+  "kind": "action",
+  "enabled": true,
+  "exact": true,
+  "synonyms": [
+    "sound",
+    "sfx"
+  ],
+  "emote": "",
+  "hint": ""
+}

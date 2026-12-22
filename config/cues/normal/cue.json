@@ -1,0 +1,17 @@
+{
+  "kind": "feeling",
+  "enabled": true,
+  "exact": false,
+  "synonyms": [
+    "neutral",
+    "default"
+  ],
+  "voice": {
+    "speed": 1.0,
+    "pitch": 0.0,
+    "volume": 0.0
+  },
+  "resets_voice": true,
+  "emote": "",
+  "hint": ""
+}

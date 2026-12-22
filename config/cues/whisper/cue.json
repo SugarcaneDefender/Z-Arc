@@ -1,0 +1,17 @@
+{
+  "kind": "feeling",
+  "enabled": true,
+  "exact": false,
+  "synonyms": [
+    "whispers",
+    "whispering",
+    "whispered"
+  ],
+  "voice": {
+    "speed": 0.92,
+    "pitch": -0.3,
+    "volume": -9.0
+  },
+  "emote": "",
+  "hint": ""
+}

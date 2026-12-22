@@ -1,0 +1,2249 @@
+<!doctype html>
+<html lang="en" class="aero"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>__NAME__</title>
+<style>
+  :root {
+    --bg: #07050a; --panel: #0e0a14; --line: #231a30; --text: #ece6f5; --dim: #8f84a3; --faint: #5d5470;
+    --her: #1a1024; --her-edge: #3a2052; --you: #0f1c26; --you-edge: #1e3a4c; --accent: #b066ff; --accent2: #ff2a6a;
+    --cyan: #5fd0ff; --tag: #c9c2d6; --good: #3ddc97; --warn: #ffcc66; --rec: #ff3b5c;
+    --font: __FONT__px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; color-scheme: dark; background: var(--bg); color: var(--text); overflow: hidden;
+               font: var(--font)/1.45 "Segoe UI", system-ui, sans-serif; }
+  button { font: inherit; color: inherit; touch-action: manipulation; }
+
+  /* Three layouts, picked by the window's size (see layout() below), so the page works full screen,
+     snapped to half the screen, or in any odd-sized window:
+       wide     chat on the left, everything else on the right (a wide window)
+       stacked  chat on top, a slim strip of pulse, switches and buttons below (tall and narrow)
+       chat     just the chat; the switches and buttons slide up from the bottom when you tap the
+                controls button (small or short windows, or when you hide them yourself) */
+  #app { display: grid; height: 100vh; height: 100dvh; }
+  body[data-layout="wide"] #app { grid-template-columns: var(--chat-share, 50%) 1fr; }
+  body[data-layout="stacked"] #app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+  body[data-layout="stacked"] #side { border-left: 0; border-top: 1px solid var(--line); }
+  body[data-layout="stacked"] #stage { height: 11vh; flex: none; }
+  body[data-layout="stacked"].has-body #stage { height: 30vh; }
+  body[data-layout="chat"] #app { grid-template-columns: 1fr; }
+  body[data-layout="chat"] #side { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; border-left: 0;
+    border-top: 1px solid var(--accent); box-shadow: 0 -1.2em 2.5em #000c; transform: translateY(105%);
+    transition: transform .22s ease; max-height: 85vh; overflow-y: auto; }
+  body[data-layout="chat"].sheet #side { transform: none; }
+  body[data-layout="chat"] #stage { height: 70px; flex: none; }
+  body[data-layout="chat"].has-body #stage { height: 26vh; }
+  body[data-layout="chat"] #mini { display: flex; }
+  body.narrow #buttons { grid-template-columns: repeat(2, 1fr); }
+  body.tight .msg { max-width: 98%; }
+
+  /* ---------------- her chat log (left) ---------------- */
+  #chat { display: flex; flex-direction: column; min-height: 0; position: relative; }
+  #head { display: flex; align-items: baseline; gap: .6em; padding: .4em .8em; border-bottom: 1px solid var(--line);
+          background: var(--panel); }
+  #head .name { font-weight: 700; font-size: 1.15em; letter-spacing: .02em; }
+  #head .status { color: var(--dim); font-size: .8em; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #head .name { white-space: nowrap; }
+  .hbtn { border: 1px solid var(--line); background: transparent; color: var(--dim); border-radius: .5em;
+          padding: .1em .6em; font-size: .95em; align-self: center; min-width: 2.2em; min-height: 1.9em; }
+  .hbtn.on { color: var(--text); border-color: var(--accent); }
+  .hbtn.icon { display: inline-flex; align-items: center; justify-content: center; padding: .15em .5em; }
+  .hbtn.icon svg { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 1.7;
+                   stroke-linecap: round; stroke-linejoin: round; }
+  #batt { display: none; align-items: center; gap: .3em; align-self: center; font-size: .78em; color: var(--dim);
+          font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #batt.show { display: inline-flex; }
+  #batt .cell { position: relative; width: 1.7em; height: .85em; border: 1.5px solid currentColor; border-radius: .2em; }
+  #batt .cell::after { content: ""; position: absolute; right: -.25em; top: .2em; width: .15em; height: .35em;
+                       background: currentColor; border-radius: 0 .1em .1em 0; }
+  #batt .fill { position: absolute; left: 1px; top: 1px; bottom: 1px; width: 0; border-radius: .1em; background: var(--good); }
+  #batt.low { color: var(--warn); } #batt.low .fill { background: var(--warn); }
+  #batt.crit { color: var(--rec); } #batt.crit .fill { background: var(--rec); }
+  #batt.plugged .pct::before { content: "\26A1"; margin-right: .15em; color: var(--warn); }
+  #mini { display: none; gap: .3em; align-self: center; }
+  #mini .chip { font-size: .58em; padding: .15em .55em; }
+  #ctx { height: 3px; background: var(--line); }
+  #ctx > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .6s; }
+  #log { flex: 1; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: .45em .7em 1em;
+         font-size: .94em; line-height: 1.38;
+         scroll-behavior: auto; }
+  #log::-webkit-scrollbar { width: 10px; }
+  #log::-webkit-scrollbar-thumb { background: #2c2238; border-radius: 5px; }
+  .older { text-align: center; color: var(--faint); font-size: .75em; padding: .6em; }
+  .day { text-align: center; margin: .8em 0 .35em; }
+  .day span { color: var(--dim); font-size: .72em; letter-spacing: .12em; text-transform: uppercase;
+              border: 1px solid var(--line); border-radius: 1em; padding: .15em .8em; background: var(--panel); }
+  .msg { display: flex; flex-direction: column; margin: .3em 0; max-width: 94%; }
+  .msg.you { margin-left: auto; align-items: flex-end; }
+  .msg .who { font-size: .66em; color: var(--faint); margin: 0 .5em .1em; letter-spacing: .03em; }
+  .bubble { padding: .35em .65em; border-radius: .8em; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; }
+  .her .bubble { background: var(--her); border: 1px solid var(--her-edge); border-top-left-radius: .25em; }
+  .you .bubble { background: var(--you); border: 1px solid var(--you-edge); border-top-right-radius: .25em; }
+  .aside .bubble { background: transparent; border-style: dashed; color: var(--dim); font-style: italic; }
+  .live .bubble { box-shadow: 0 0 0 1px var(--accent) inset; }
+  .pending .bubble { opacity: .6; }
+  .narr { color: var(--dim); font-style: italic; }
+  .tag { color: var(--tag); font-size: .82em; opacity: .75; }
+  .cut { color: var(--warn); font-size: .7em; margin-left: .4em; }
+  #newer { position: absolute; right: 1.2em; bottom: 5.4em; display: none; padding: .45em 1em; border-radius: 2em;
+           border: 1px solid var(--accent); background: #1d1128ee; color: var(--text); font-size: .8em; }
+  #compose { display: flex; gap: .5em; padding: .45em .6em; border-top: 1px solid var(--line); background: var(--panel); }
+  #text { flex: 1; resize: none; height: 2.6em; max-height: 8em; padding: .55em .7em; border-radius: .7em;
+          border: 1px solid var(--line); background: #0a0710; color: var(--text); font: inherit; outline: none; }
+  #text:focus { border-color: var(--accent); }
+  #send { padding: 0 1.2em; border-radius: .7em; border: 1px solid var(--accent); background: #24133a; font-weight: 600; }
+
+  /* ---------------- everything else (right) ---------------- */
+  #side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: #000; }
+  #stage { flex: 1; min-height: 0; position: relative; overflow: hidden;
+           background: radial-gradient(ellipse at 50% 110%, #2a0f3a 0%, #000 65%); }
+  #pulse { position: absolute; inset: 0; border: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+  #body { position: absolute; inset: 0; width: 100%; height: 100%; display: none; touch-action: none; cursor: grab; z-index: 1; }
+  /* her background on its own layer, so brightness / contrast / colour / blur touch only the picture
+     (a little bigger than the stage, so a blur never shows a soft edge) */
+  #bgl { position: absolute; inset: -24px; background: center / cover no-repeat; pointer-events: none; z-index: 0; }
+  #body:active { cursor: grabbing; }
+  body.has-body #body { display: block; }
+  body.has-body #pulse { display: none; }
+  #body-note { position: absolute; left: .8em; right: .8em; bottom: .6em; font-size: .75em; color: var(--dim); }
+  /* One row, always the same height (scrolls sideways if it's ever full): a chip coming or going never
+     resizes her stage, which used to make her jump when the mic started. */
+  #chips { display: flex; flex-wrap: nowrap; gap: .4em; padding: .55em .7em; border-top: 1px solid var(--line); background: var(--panel);
+           height: calc(1.25em + 1.6em); box-sizing: border-box; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; align-items: center; flex: none; }
+  #chips::-webkit-scrollbar { display: none; }
+  #chips .chip { flex: none; }
+
+  /* Trifold: her and her space fill the screen; the chat floats on the left, her buttons on the right. */
+  body[data-layout="trifold"] #app { display: block; }
+  body[data-layout="trifold"] #side { position: fixed; inset: 0; border: 0; z-index: 0; display: block; }
+  body[data-layout="trifold"] #stage { position: absolute; inset: 0; height: auto; }
+  body[data-layout="trifold"] #chat { position: fixed; z-index: 2; left: 1em; top: 1em; bottom: 1em; width: min(31vw, 36em);
+       background: rgba(10, 6, 18, .58); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2);
+       border: 1px solid rgba(255, 255, 255, .09); border-radius: 1.1em; overflow: hidden; box-shadow: 0 10px 40px #0008; }
+  body[data-layout="trifold"] #head, body[data-layout="trifold"] #compose { background: transparent; }
+  body[data-layout="trifold"] #chips { position: fixed; z-index: 2; right: 1em; top: 1em; width: min(24vw, 26em); background: transparent;
+       border: 0; justify-content: flex-end; padding: 0; }
+  body[data-layout="trifold"] #buttons { position: fixed; z-index: 2; right: 1em; bottom: 1em; width: min(24vw, 26em);
+       grid-template-columns: repeat(2, 1fr); background: rgba(10, 6, 18, .58);
+       -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2);
+       border: 1px solid rgba(255, 255, 255, .09); border-radius: 1.1em; box-shadow: 0 10px 40px #0008; }
+  body[data-layout="trifold"] .btn { background: rgba(20, 14, 32, .55); }
+  body[data-layout="trifold"] #info { left: calc(min(31vw, 36em) + 2em); }
+  body[data-layout="trifold"].lab #info { left: 0; right: auto; width: calc(min(31vw, 36em) + 2em); }
+  .chip { font-size: .7em; letter-spacing: .1em; text-transform: uppercase; padding: .25em .7em; border-radius: 1em;
+          border: 1px solid var(--line); color: var(--faint); }
+  .chip.on { color: var(--text); border-color: var(--accent); }
+  .chip.rec { color: #fff; border-color: var(--rec); background: #4a0d1a; }
+  .chip.warn { color: var(--warn); border-color: #5a4a20; }
+  #buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5em; padding: .6em .7em .8em; background: var(--panel); }
+  .btn { min-height: 3.3em; border-radius: .8em; border: 1px solid var(--line); background: #140e1c; display: flex;
+         flex-direction: column; align-items: center; justify-content: center; gap: .1em; padding: .3em; }
+  .btn .label { font-size: .8em; font-weight: 600; }
+  .btn .sub { font-size: .62em; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  .btn.on { border-color: var(--accent); background: #22123a; }
+  .btn.rec { border-color: var(--rec); background: #3d0b17; }
+  .btn.stop { border-color: #5a2030; }
+  .btn:active { transform: scale(.97); }
+  .btn[disabled] { opacity: .35; }
+  /* ---------------- Info (over the controls when wide; the whole window otherwise) ---------------- */
+  #info { position: fixed; inset: 0; z-index: 5; background: var(--bg); display: none; flex-direction: column;
+          border-left: 1px solid var(--line); }
+  body.info #info { display: flex; }
+  body[data-layout="wide"] #info { left: var(--chat-share, 50%); }
+  /* the Face and Closet tabs cover the chat side instead, so she stays in view */
+  body[data-layout="wide"].lab #info { left: 0; right: calc(100% - var(--chat-share, 50%)); border-right: 1px solid var(--line); }
+  #info-head { display: flex; align-items: center; gap: .5em; padding: .55em .9em; border-bottom: 1px solid var(--line); background: var(--panel); }
+  #tabs { display: flex; gap: .3em; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .tab { border: 1px solid transparent; background: transparent; color: var(--dim); border-radius: .6em; padding: .3em .75em;
+         font-size: .85em; font-weight: 600; white-space: nowrap; }
+  .tab.on { color: var(--text); border-color: var(--accent); background: #22123a; }
+  #info-tool { display: flex; align-items: center; gap: .5em; padding: .45em .9em; border-bottom: 1px solid var(--line); background: var(--panel); }
+  #info-tool:empty { display: none; }
+  #i-which, .count { color: var(--dim); font-size: .8em; white-space: nowrap; }
+  .find { flex: 1; min-width: 0; padding: .4em .65em; border-radius: .6em; border: 1px solid var(--line); background: #0a0710;
+          color: var(--text); font: inherit; font-size: .85em; outline: none; }
+  .find:focus { border-color: var(--accent); }
+  .hbtn.save:not([disabled]) { color: var(--text); border-color: var(--accent); background: #24133a; }
+  .hbtn[disabled] { opacity: .45; }
+  .card.lore input, .card.lore textarea { width: 100%; padding: .45em .6em; border-radius: .5em; border: 1px solid var(--line);
+          background: #0a0710; color: var(--text); font: inherit; font-size: .88em; outline: none; }
+  .card.lore input:focus, .card.lore textarea:focus { border-color: var(--accent); }
+  .card.lore .l-name { font-weight: 600; }
+  /* Card: her character card (config\persona.md) */
+  #card-text { display: block; width: 100%; min-height: 60vh; padding: .7em .8em; border-radius: .6em; border: 1px solid var(--line);
+               background: #0a0710; color: var(--text); font: .84em/1.5 ui-monospace, Consolas, monospace; outline: none; resize: vertical; tab-size: 2; }
+  #card-text:focus { border-color: var(--accent); }
+  #card-sees { white-space: pre-wrap; padding: .7em .8em; border-radius: .6em; border: 1px dashed var(--line); font-size: .88em; line-height: 1.5; }
+  #info-tool .hbtn { white-space: nowrap; }
+  .card-size { font-size: .75em; color: var(--dim); white-space: nowrap; }
+  .card-size.big { color: #f0b060; }
+  .card.lore .l-keys { color: var(--cyan); }
+  .card.lore textarea { resize: none; min-height: 3.2em; overflow: hidden; }
+  .lrow { display: flex; gap: .5em; }
+  .hbtn.del { font-size: .75em; white-space: nowrap; }
+  .hbtn.del.armed { color: #fff; border-color: var(--rec); background: #4a0d1a; }
+  .lwarn { font-size: .75em; color: var(--warn); }
+  .card.set { gap: .5em; }
+  /* the face lab */
+  .lab-chips { display: flex; flex-wrap: wrap; gap: .4em; }
+  .lab-chip { display: inline-flex; }
+  .lab-chip .hbtn { font-size: .85em; padding: .35em .8em; border-radius: .6em 0 0 .6em; }
+  .lab-chip .hbtn.x { border-radius: 0 .6em .6em 0; padding: .35em .55em; color: var(--dim); }
+  .lab-chip .hbtn.x.armed { color: var(--warn); }
+  .lab-chip .hbtn.cur { border-color: var(--accent); }
+  .lab-bar { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; }
+  .lab-bar input, .lab-tag select { font: inherit; font-size: .85em; padding: .4em .6em; border-radius: .5em; border: 1px solid var(--line);
+                                    background: var(--panel); color: var(--text); outline: none; min-width: 0; }
+  .lab-bar input { flex: 1 1 9em; }
+  .lab-bar input:focus, .lab-tag select:focus { border-color: var(--accent); }
+  .lab-grp { border: 1px solid var(--line); border-radius: .7em; background: var(--panel); margin-top: .5em; }
+  .lab-grp summary { cursor: pointer; padding: .5em .75em; font-weight: 600; font-size: .9em; }
+  .lab-grp summary span { color: var(--dim); font-weight: 400; }
+  .lab-row { display: grid; grid-template-columns: minmax(6em, 10em) 1fr 2.6em; gap: .6em; align-items: center;
+             padding: .1em .75em; font-size: .82em; }
+  .lab-row input { width: 100%; accent-color: var(--accent); height: 1.9em; }
+  .lab-row b { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); font-weight: 500; }
+  .lab-row.on b { color: var(--text); }
+  .lab-tag { display: grid; grid-template-columns: 6.5em 1fr 5.5em; gap: .5em; align-items: center; font-size: .82em; margin: .25em 0; }
+  .lab-tag .kw { justify-self: start; }
+  .lab-tag input { width: 100%; accent-color: var(--accent); }
+  .lab-tag input:disabled { opacity: .3; }
+  .seg { display: flex; flex-wrap: wrap; gap: .4em; }
+  .seg .hbtn { font-size: .85em; padding: .35em .9em; }
+  .hbtn.act { color: var(--text); border-color: var(--accent); background: #24133a; }
+  .hbtn.act.armed { border-color: var(--rec); background: #4a0d1a; }
+  .srow { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
+  .srow label { font-weight: 600; }
+  .srow .val { color: var(--dim); font-size: .85em; font-variant-numeric: tabular-nums; }
+  .srow .val b { color: var(--text); }
+  .card.set input[type=range] { width: 100%; accent-color: var(--accent); height: 2em; }
+  #info-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: .7em .9em 2em;
+               display: flex; flex-direction: column; gap: 1em; }
+  .isec h3 { margin: 0 0 .45em; font-size: .72em; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  .none { color: var(--faint); font-size: .85em; }
+  .meta { display: flex; flex-wrap: wrap; gap: .4em .9em; font-size: .78em; color: var(--dim); }
+  .meta b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .card { border: 1px solid var(--line); border-radius: .7em; padding: .55em .75em; background: var(--panel);
+          display: flex; flex-direction: column; gap: .35em; }
+  .card .row { display: flex; flex-wrap: wrap; gap: .35em; align-items: center; font-size: .8em; color: var(--dim); }
+  .tier { font-size: .7em; letter-spacing: .1em; text-transform: uppercase; border-radius: 1em; padding: .1em .6em; border: 1px solid var(--line); }
+  .tier.faint { color: var(--dim); } .tier.medium { color: var(--cyan); border-color: #1e3a4c; }
+  .tier.strong { color: var(--accent); border-color: var(--her-edge); }
+  .kw { font-size: .75em; padding: .05em .5em; border-radius: .4em; background: #22163a; color: var(--text); }
+  .quote { font-size: .85em; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+  .quote.dim { color: var(--dim); }
+  .media { display: flex; flex-wrap: wrap; gap: .6em; }
+  .media figure { margin: 0; display: flex; flex-direction: column; gap: .25em; font-size: .72em; color: var(--dim); }
+  .media img { max-width: 100%; width: 22em; border-radius: .5em; border: 1px solid var(--line); }
+  .media audio { width: 19em; max-width: 100%; }
+  pre.raw { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .74em/1.45 Consolas, "Cascadia Mono", monospace;
+            color: var(--tag); background: #05030a; border: 1px solid var(--line); border-radius: .6em; padding: .6em .7em;
+            max-height: 22em; overflow-y: auto; }
+  pre.raw .mk { color: #fff; background: #3a1d5c; border-radius: .3em; padding: 0 .3em; }
+  details summary { cursor: pointer; color: var(--dim); font-size: .8em; padding: .2em 0; }
+  /* ---------------- camera preview and a picture waiting to be shown ---------------- */
+  #campv { position: fixed; z-index: 6; display: none; flex-direction: column; gap: .4em; padding: .5em;
+           background: var(--panel); border: 1px solid var(--accent); border-radius: .8em; box-shadow: 0 1em 2.5em #000c;
+           top: 3.2em; right: 1em; width: min(36vw, 26em); }
+  body:not([data-layout="wide"]) #campv { left: 1em; right: 1em; width: auto; max-width: 30em; margin: 0 auto; }
+  body.campv #campv { display: flex; }
+  #campv-img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: .5em; display: block; }
+  #campv-vid { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: .5em; display: none; }
+  body.campv-live #campv-vid { display: block; }
+  body.campv-live #campv-img { display: none; }
+  #campv-dev { display: none; max-width: 12em; font: inherit; font-size: .8em; background: var(--panel, #1b1426); color: inherit;
+               border: 1px solid rgba(255,255,255,.18); border-radius: .4em; padding: .25em .4em; }
+  #campv-dev.many { display: block; }
+  #campv-msg { font-size: .78em; color: var(--dim); }
+  #campv-msg:empty { display: none; }
+  .campv-bar { display: flex; gap: .5em; align-items: center; }
+  .campv-bar .grow { flex: 1; }
+  #shown { display: none; align-items: center; gap: .6em; padding: .35em .8em; font-size: .8em; color: var(--text);
+           background: #22123a; border-top: 1px solid var(--accent); }
+  #shown span { flex: 1; }
+  body.shown #shown { display: flex; }
+  #shown-pic { display: none; height: 2.4em; max-width: 4.5em; object-fit: cover; border-radius: .3em; border: 1px solid var(--accent); }
+  #shown-pic[src] { display: block; }
+  /* the + in the chat box: show her a picture from the camera, the clipboard or a file */
+  #attach { flex: none; width: 2.3em; padding: 0; border-radius: .7em; border: 1px solid var(--line); background: transparent;
+            color: var(--text); font-size: 1.25em; line-height: 1; cursor: pointer; }
+  #attach:hover, #attach.on { border-color: var(--accent); }
+  #attach-menu { position: fixed; z-index: 7; display: none; flex-direction: column; min-width: 12em; padding: .3em;
+                 background: var(--panel); border: 1px solid var(--accent); border-radius: .7em; box-shadow: 0 .8em 2em #000b; }
+  #attach-menu.open { display: flex; }
+  #attach-menu button { text-align: left; padding: .55em .8em; border: 0; border-radius: .45em; background: transparent;
+                        color: var(--text); font: inherit; cursor: pointer; }
+  #attach-menu button:hover, #attach-menu button:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+  #attach-menu small { display: block; color: var(--dim); font-size: .75em; }
+  /* ---------------- her space (Settings) ---------------- */
+  .bgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5em, 1fr)); gap: .5em; }
+  .bg { position: relative; aspect-ratio: 16 / 10; border-radius: .5em; border: 2px solid var(--line); overflow: hidden;
+        background: radial-gradient(ellipse at 50% 110%, #2a0f3a 0%, #000 65%) center / cover; padding: 0; }
+  .bg.on { border-color: var(--accent); }
+  .bg span { position: absolute; left: .4em; bottom: .3em; font-size: .7em; color: #fff; text-shadow: 0 1px 3px #000; }
+  .bg .x { position: absolute; top: .25em; right: .25em; left: auto; bottom: auto; font-size: .7em; padding: .05em .45em; background: #000a; }
+  .bg .x.armed { background: #4a0d1a; border-color: var(--rec); }
+  /* her motions */
+  .moves { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5em, 1fr)); gap: .6em; }
+  .move { border: 1px solid var(--line); border-radius: .7em; background: var(--panel); padding: .4em; display: flex; flex-direction: column; gap: .35em; }
+  .move.off { opacity: .55; }
+  .mv-play { position: relative; aspect-ratio: 3 / 4; border-radius: .5em; border: 0; cursor: pointer; padding: 0; color: #fff;
+             background: #140e1e center / cover no-repeat; font: inherit; overflow: hidden; }
+  .mv-go { position: absolute; right: .4em; bottom: .3em; font-size: 1.1em; opacity: .85; text-shadow: 0 1px 6px #000; }
+  .mv-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: .72em; color: var(--dim); }
+  .mv-row { display: flex; gap: .3em; align-items: center; }
+  .move input { margin: .5em 0; background: #000; border-radius: 8px; overflow: hidden; }
+  .mv-loop { display: flex; align-items: center; gap: .6em; margin: .5em 0 .2em; }
+.mv-loop input { flex: 1; } .mv-idles { flex-wrap: wrap; }
+.mv-how { font: inherit; font-size: .8em; padding: .35em .5em; border-radius: .45em; border: 1px solid var(--line);
+                         background: var(--bg); color: var(--text); outline: none; min-width: 0; }
+  .mv-name { flex: 1; font-weight: 600; min-width: 0; }
+  .mv-name, .mv-note { box-sizing: border-box; min-width: 0; max-width: 100%; }
+  .move input:focus, .mv-how:focus { border-color: var(--accent); }
+  .mv-on { font-size: .75em; padding: .3em .6em; }
+  .mv-foot { display: flex; align-items: center; gap: .3em; font-size: .68em; color: var(--faint); }
+  .mv-foot span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mv-del { font-size: 1em; padding: .1em .4em; }
+  .mv-del.armed { color: var(--warn); }
+  .mv-how { width: 100%; box-sizing: border-box; resize: vertical; margin-top: .4em; line-height: 1.4; }
+  /* the Closet: her lighting */
+  .lights { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5em, 1fr)); gap: .5em; }
+  .light { position: relative; aspect-ratio: 4 / 3; border-radius: .6em; border: 2px solid var(--line); cursor: pointer; padding: 0;
+           font: inherit; color: #fff; overflow: hidden; }
+  .light.on { border-color: var(--accent); box-shadow: 0 0 0 2px #b066ff33; }
+  .light span { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.2em .5em .35em; font-size: .75em; text-align: left;
+                background: linear-gradient(#0000, #000b); }
+  /* the Closet: her outfits */
+  .fits { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5em, 1fr)); gap: .5em; }
+  .fit { position: relative; aspect-ratio: 3 / 4; border-radius: .6em; border: 2px solid var(--line); overflow: hidden; padding: 0;
+         background: var(--panel) center / cover no-repeat; cursor: pointer; color: var(--text); font: inherit; }
+  .fit.on { border-color: var(--accent); box-shadow: 0 0 0 2px #b066ff33; }
+  .fit .lbl { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.4em .5em .4em; font-size: .78em; text-align: left;
+              color: #fff; background: linear-gradient(#0000, #000c); }
+  .fit .ini { position: absolute; inset: 0; display: grid; place-items: center; font-size: 2.4em; color: var(--dim); }
+  .fit .wearing { position: absolute; top: .35em; right: .35em; font-size: .65em; padding: .1em .5em; border-radius: 1em;
+                  background: var(--accent); color: #fff; }
+  #toast { position: fixed; left: 50%; bottom: 1.2em; transform: translateX(-50%); background: #2a1830; border: 1px solid var(--accent2);
+           padding: .5em 1em; border-radius: .7em; font-size: .8em; display: none; z-index: 5; max-width: 90vw; }
+  #offline { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000c;
+             color: var(--dim); font-size: 1.1em; z-index: 6; text-align: center; padding: 2em; }
+
+  /* ================= Aero: dark glass (Settings -> Look). Windows 98 meets Vista, kept dark and friendly:
+     a 98-style title bar with Vista's glass shine, the bars and buttons at the bottom to match, the big panels in
+     the black glass of the Frutiger Aero Archive, small glass bubbles rising in the chat. Three colour sets share
+     every rule below through variables: blue (Default), orange (Dorfic) and silver. ===== */
+  html.aero { background:
+      radial-gradient(1200px 640px at 8% -12%, var(--sky-1), transparent 62%),
+      radial-gradient(1000px 560px at 104% 112%, var(--sky-2), transparent 62%),
+      radial-gradient(800px 500px at 70% 30%, var(--sky-3), transparent 70%),
+      linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 50%, var(--sky-low) 100%) fixed; }
+  html.aero { --sky-1: rgba(52,118,235,.30); --sky-2: rgba(72,178,74,.24); --sky-3: rgba(40,90,190,.12);
+    --sky-top: #0a1a3e; --sky-mid: #071430; --sky-low: #040a19; }
+  html.aero.t-orange { --sky-1: rgba(255,120,24,.30); --sky-2: rgba(255,186,70,.18); --sky-3: rgba(200,80,10,.12);
+    --sky-top: #2a1204; --sky-mid: #1b0b03; --sky-low: #0c0602; }
+  html.aero.t-silver { --sky-1: rgba(190,205,225,.22); --sky-2: rgba(120,200,230,.14); --sky-3: rgba(150,160,180,.10);
+    --sky-top: #1c2129; --sky-mid: #13171d; --sky-low: #0a0c10; }
+
+  body.aero {
+    /* the blue set */
+    --bg: #071330; --line: rgba(150, 185, 255, .16); --text: #eef4ff; --dim: #9fb0cf; --faint: #6a7a99; --tag: #c3d4f2;
+    --her: rgba(30, 72, 160, .64); --her-edge: rgba(125, 170, 255, .45); --you: rgba(38, 104, 50, .66); --you-edge: rgba(150, 232, 120, .42);
+    --accent: #4a90ff; --accent2: #6bd24a; --cyan: #86b8ff; --good: #6bd24a; --warn: #ffc85a; --rec: #ff5466;
+    --glass: 2, 4, 9; --glow: 74, 144, 255; --go-glow: 107, 210, 74;
+    --bar: linear-gradient(90deg, #0c2070 0%, #1d4fb0 55%, #2f78d0 100%);
+    --bar-dark: linear-gradient(90deg, #081648 0%, #0f2c6e 55%, #16418a 100%);
+    --bar-text: #cfe0ff;
+    --orb: linear-gradient(180deg, #7ed957 0%, #3aa33f 48%, #2b74d6 52%, #1c4fae 100%);
+    --cap: linear-gradient(180deg, #3b4a66, #1f283b);
+    --btn: linear-gradient(180deg, #2e3a52, #151c2b); --btn-sub: #9fb1d3;
+    --btn-on: linear-gradient(90deg, #12307e 0%, #2160c2 60%, #3482d8 100%); --on-sub: #dce8ff;
+    --chip-on: linear-gradient(180deg, #2f6fd6, #163f94);
+    --on-top: #3a7fe6; --on-low: #173f9a; --on-tint: 140,190,255; --on-edge: rgba(160, 200, 255, .55);
+    --go-top: #4bbf45; --go-low: #1d7a28; --go-tint: 180,255,140; --go-edge: rgba(180, 250, 150, .55);
+    --ctx: linear-gradient(90deg, #3a86ff, #6bd24a);
+    --scroll: linear-gradient(90deg, #4f8ff0, #1f4fa8); --scroll-edge: rgba(180, 210, 255, .35);
+    --who: #93a9cf; --narr: #a9b9d8; --h3: #a9c6ff; --mk: #1f4fa8; --chipt: #dfe8fa;
+    --in-edge: rgba(150, 185, 255, .26); --in-focus: rgba(130, 175, 255, .8);
+    --stage: radial-gradient(ellipse at 50% 118%, rgba(60, 130, 255, .30) 0%, rgba(20, 50, 120, .25) 40%, rgba(2, 5, 12, .35) 75%);
+    --shown: rgba(30, 70, 150, .55); --toast: rgba(10, 22, 52, .95);
+    --b1: 160, 200, 255; --b2: 170, 245, 150;
+    /* shared */
+    --panel: rgba(var(--glass), .62);
+    --sheen: linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.06) 47%, rgba(0,0,0,.16) 51%, rgba(255,255,255,.04) 100%);
+    --bar-sheen: linear-gradient(180deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.08) 48%, rgba(0,0,0,.10) 52%, rgba(255,255,255,.04) 100%);
+    --dark-sheen: linear-gradient(180deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.04) 48%, rgba(0,0,0,.12) 52%, rgba(255,255,255,.02) 100%);
+    --black: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,0) 40%), rgba(var(--glass), .58);
+    --g-dark: var(--sheen), linear-gradient(180deg, #23272f, #0a0c10);
+    --g-blue: linear-gradient(180deg, rgba(255,255,255,.38) 0%, rgba(255,255,255,.10) 47%, rgba(0,0,0,.14) 51%, rgba(var(--on-tint),.20) 100%), linear-gradient(180deg, var(--on-top), var(--on-low));
+    --g-green: linear-gradient(180deg, rgba(255,255,255,.40) 0%, rgba(255,255,255,.10) 47%, rgba(0,0,0,.16) 51%, rgba(var(--go-tint),.20) 100%), linear-gradient(180deg, var(--go-top), var(--go-low));
+    --g-red: linear-gradient(180deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,.07) 47%, rgba(0,0,0,.16) 51%, rgba(255,255,255,.05) 100%), linear-gradient(180deg, #d2404a, #7e1620);
+    --rim: inset 0 1px 0 rgba(255,255,255,.20), inset 0 -1px 0 rgba(0,0,0,.45);
+    --bevel-up: inset 1px 1px 0 rgba(255,255,255,.42), inset -1px -1px 0 rgba(0,0,0,.65), inset 2px 2px 0 rgba(255,255,255,.10), inset -2px -2px 0 rgba(0,0,0,.25);
+    background: transparent;
+    font-family: "Segoe UI Variable Text", "Segoe UI", "Frutiger", "Myriad Pro", system-ui, sans-serif;
+  }
+  /* orange: DORFic (Daylight, Orange, Red, Futurism, Graphic): burnt orange bars, warm grey caps, amber for go,
+     her words in orange glass and yours in silver-grey glass */
+  body.aero.t-orange {
+    --bg: #1b0b03; --line: rgba(255, 190, 130, .16); --text: #fff6ee; --dim: #d6bba3; --faint: #8e7562; --tag: #f2d6bc;
+    --her: rgba(176, 72, 8, .64); --her-edge: rgba(255, 172, 96, .48); --you: rgba(84, 84, 94, .68); --you-edge: rgba(226, 230, 238, .40);
+    --accent: #ff8a2a; --accent2: #f2b33a; --cyan: #ffb878; --good: #f2b33a; --warn: #ffd36a; --rec: #ff4d5e;
+    --glass: 10, 5, 2; --glow: 255, 140, 40; --go-glow: 242, 179, 58;
+    --bar: linear-gradient(90deg, #7e2600 0%, #c9510a 55%, #ec8526 100%);
+    --bar-dark: linear-gradient(90deg, #461602 0%, #722a05 55%, #9a420c 100%);
+    --bar-text: #ffe4cc;
+    --orb: linear-gradient(180deg, #fff1e0 0%, #f0c9a0 48%, #ef7a18 52%, #b0420a 100%);
+    --cap: linear-gradient(180deg, #5c4c42, #2e241e);
+    --btn: linear-gradient(180deg, #4a3d35, #1e1813); --btn-sub: #d4b49a;
+    --btn-on: linear-gradient(90deg, #8e3200 0%, #d45a0c 60%, #f2862c 100%); --on-sub: #ffe8d4;
+    --chip-on: linear-gradient(180deg, #e0681a, #9a3a04);
+    --on-top: #ec7a22; --on-low: #9a3a04; --on-tint: 255,200,150; --on-edge: rgba(255, 190, 130, .6);
+    --go-top: #eaa424; --go-low: #9a5a06; --go-tint: 255,230,160; --go-edge: rgba(255, 215, 140, .6);
+    --ctx: linear-gradient(90deg, #ff7a1a, #f2c04a);
+    --scroll: linear-gradient(90deg, #f28a32, #a8460c); --scroll-edge: rgba(255, 200, 150, .35);
+    --who: #d0ad90; --narr: #dcc0a8; --h3: #ffbf8a; --mk: #a8460c; --chipt: #ffeadb;
+    --in-edge: rgba(255, 180, 120, .28); --in-focus: rgba(255, 160, 90, .8);
+    --stage: radial-gradient(ellipse at 50% 118%, rgba(255, 122, 30, .30) 0%, rgba(120, 44, 6, .26) 40%, rgba(14, 6, 2, .35) 75%);
+    --shown: rgba(150, 60, 10, .55); --toast: rgba(50, 20, 6, .95);
+    --b1: 255, 196, 130; --b2: 255, 240, 225;
+  }
+  /* silver: Silver Aero: brushed-steel bars, graphite caps, ice blue for go, her words in slate glass and yours in
+     graphite glass. Chrome-era Aero, kept dark so it's easy on the eyes */
+  body.aero.t-silver {
+    --bg: #13171d; --line: rgba(205, 215, 230, .16); --text: #f3f6fa; --dim: #b4bdc9; --faint: #78818e; --tag: #d6dde7;
+    --her: rgba(92, 104, 122, .64); --her-edge: rgba(210, 222, 238, .46); --you: rgba(52, 58, 68, .70); --you-edge: rgba(170, 220, 240, .40);
+    --accent: #c4cfdc; --accent2: #7fd0ea; --cyan: #a8e0f2; --good: #7fd0ea; --warn: #ffd36a; --rec: #ff5466;
+    --glass: 6, 7, 9; --glow: 200, 214, 232; --go-glow: 127, 208, 234;
+    --bar: linear-gradient(90deg, #3a414b 0%, #66707c 55%, #939daa 100%);
+    --bar-dark: linear-gradient(90deg, #22272e 0%, #3a414b 55%, #525b67 100%);
+    --bar-text: #f4f7fb;
+    --orb: linear-gradient(180deg, #ffffff 0%, #cfd6df 48%, #7fa6c4 52%, #4c6a86 100%);
+    --cap: linear-gradient(180deg, #4b525c, #23282f);
+    --btn: linear-gradient(180deg, #3c434d, #1a1e24); --btn-sub: #b4bdc9;
+    --btn-on: linear-gradient(90deg, #4a5462 0%, #7a8694 60%, #a6b1be 100%); --on-sub: #ffffff;
+    --chip-on: linear-gradient(180deg, #8a96a4, #4a5462);
+    --on-top: #8c98a7; --on-low: #4a5462; --on-tint: 225,232,242; --on-edge: rgba(220, 230, 242, .6);
+    --go-top: #5fb8d8; --go-low: #23668a; --go-tint: 190,235,250; --go-edge: rgba(170, 225, 245, .6);
+    --ctx: linear-gradient(90deg, #a6b1be, #7fd0ea);
+    --scroll: linear-gradient(90deg, #9aa5b2, #4a5462); --scroll-edge: rgba(220, 230, 242, .35);
+    --who: #aab4c1; --narr: #c3cbd6; --h3: #d4dde8; --mk: #4a5462; --chipt: #eef2f7;
+    --in-edge: rgba(205, 215, 230, .28); --in-focus: rgba(200, 220, 240, .8);
+    --stage: radial-gradient(ellipse at 50% 118%, rgba(180, 196, 220, .24) 0%, rgba(60, 70, 86, .26) 40%, rgba(6, 7, 9, .35) 75%);
+    --shown: rgba(80, 92, 108, .55); --toast: rgba(24, 28, 34, .95);
+    --b1: 220, 230, 242; --b2: 170, 225, 245;
+  }
+
+  /* small glass bubbles rising through the chat window, behind her words: one tile of bubbles that repeats and
+     moves up by exactly its own height, so the loop never jumps; each bubble is a closest-to-the-edge glass ring
+     and a soft highlight, drawn at a fixed size, so none is ever cut */
+  body.aero #chat { overflow: hidden; }
+  body.aero #chat::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(100% + 820px);
+    pointer-events: none; z-index: 0; will-change: transform;
+    background:
+      radial-gradient(circle 11px at 172px 421px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 20px at 178px 428px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent),
+      radial-gradient(circle 22px at 82px 104px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 40px at 93px 118px, rgba(var(--b2),.025) 0 38%, rgba(var(--b2),.06) 70%, rgba(var(--b2),.17) 86%, rgba(var(--b2),.28) 94%, transparent),
+      radial-gradient(circle 19px at 87px 545px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 34px at 97px 557px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent),
+      radial-gradient(circle 12px at 448px 89px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 22px at 454px 97px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent),
+      radial-gradient(circle 7px at 241px 657px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 12px at 244px 661px, rgba(var(--b2),.025) 0 38%, rgba(var(--b2),.06) 70%, rgba(var(--b2),.17) 86%, rgba(var(--b2),.28) 94%, transparent),
+      radial-gradient(circle 8px at 310px 442px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 14px at 314px 447px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent),
+      radial-gradient(circle 8px at 567px 133px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 14px at 571px 138px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent),
+      radial-gradient(circle 19px at 343px 599px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 34px at 353px 611px, rgba(var(--b2),.025) 0 38%, rgba(var(--b2),.06) 70%, rgba(var(--b2),.17) 86%, rgba(var(--b2),.28) 94%, transparent),
+      radial-gradient(circle 22px at 218px 135px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 40px at 229px 149px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent),
+      radial-gradient(circle 19px at 612px 680px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 34px at 622px 692px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent),
+      radial-gradient(circle 9px at 397px 113px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 16px at 401px 119px, rgba(var(--b2),.025) 0 38%, rgba(var(--b2),.06) 70%, rgba(var(--b2),.17) 86%, rgba(var(--b2),.28) 94%, transparent),
+      radial-gradient(circle 6px at 221px 518px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 10px at 224px 522px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent),
+      radial-gradient(circle 22px at 577px 467px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 40px at 588px 481px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent),
+      radial-gradient(circle 11px at 494px 616px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 20px at 500px 623px, rgba(var(--b2),.025) 0 38%, rgba(var(--b2),.06) 70%, rgba(var(--b2),.17) 86%, rgba(var(--b2),.28) 94%, transparent),
+      radial-gradient(circle 14px at 393px 327px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 26px at 400px 336px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent),
+      radial-gradient(circle 9px at 200px 729px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 16px at 204px 735px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent),
+      radial-gradient(circle 11px at 477px 311px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 20px at 483px 318px, rgba(var(--b2),.025) 0 38%, rgba(var(--b2),.06) 70%, rgba(var(--b2),.17) 86%, rgba(var(--b2),.28) 94%, transparent),
+      radial-gradient(circle 16px at 454px 191px, rgba(255,255,255,.30), rgba(255,255,255,.07) 45%, transparent),
+      radial-gradient(circle 30px at 462px 202px, rgba(var(--b1),.025) 0 38%, rgba(var(--b1),.06) 70%, rgba(var(--b1),.17) 86%, rgba(var(--b1),.28) 94%, transparent);
+    background-size: 660px 820px;
+    background-repeat: repeat;
+    animation: aero-rise 30s linear infinite; }
+  /* Moved as one painted layer (a transform), never repainted: animating background-position made the browser
+     repaint the whole chat, every bubble, every frame, on the same GPU her model runs on, and her replies slowed
+     in waves (build 131). Settings -> Bubbles: always rising, pausing while she's thinking or talking, still, off. */
+  @keyframes aero-rise { from { transform: translateY(0); } to { transform: translateY(-820px); } }
+  body.aero.bubbles-calm.her-busy #chat::before { animation-play-state: paused; }
+  body.aero.bubbles-still #chat::before { animation: none; }
+  body.aero.bubbles-off #chat::before { display: none; }
+  @media (prefers-reduced-motion: reduce) { body.aero #chat::before { animation: none; } }
+  body.aero #head, body.aero #ctx, body.aero #log, body.aero #compose, body.aero #shown { position: relative; z-index: 1; }
+  body.aero #newer { z-index: 2; }
+
+  /* the title bar: Windows 98's gradient, with Vista's glass shine over it */
+  body.aero #head, body.aero #info-head {
+    background: var(--bar-sheen), var(--bar);
+    border-bottom: 1px solid #000; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 1px 0 rgba(255,255,255,.10), 0 3px 10px rgba(0,0,0,.45); }
+  body.aero #head .name { color: #fff; font-weight: 700; text-shadow: 1px 1px 0 rgba(0,0,0,.55); display: inline-flex; align-items: center; gap: .45em; }
+  body.aero #head .name::before { content: ""; width: 1em; height: 1em; border-radius: 50%; flex: none;   /* her window icon: a little glass orb */
+    background: radial-gradient(circle at 34% 28%, #fff 0 12%, rgba(255,255,255,.2) 30%, transparent 56%), var(--orb);
+    box-shadow: 0 0 0 1px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.5); }
+  body.aero #head .status { color: var(--bar-text); text-shadow: 1px 1px 0 rgba(0,0,0,.4); }
+  /* caption buttons, 98-style: square-ish, bevelled, with Vista's shine */
+  body.aero #head .hbtn, body.aero #info-head .hbtn {
+    background: var(--sheen), var(--cap); border: 1px solid #05070c; border-radius: 4px;
+    box-shadow: var(--bevel-up); color: #f0f0ff; text-shadow: 0 1px 0 rgba(0,0,0,.6); }
+  body.aero #head .hbtn.on, body.aero #info-head .hbtn.on { background: var(--g-blue); box-shadow: inset 1px 1px 2px rgba(0,0,0,.55), inset -1px -1px 0 rgba(255,255,255,.25); }
+  body.aero #head .hbtn:active { box-shadow: inset 1px 1px 2px rgba(0,0,0,.65), inset -1px -1px 0 rgba(255,255,255,.2); }
+  body.aero #batt { color: var(--bar-text); }
+  body.aero #ctx { background: rgba(0, 0, 0, .55); height: 4px; }
+  body.aero #ctx > div { background: var(--ctx); box-shadow: 0 0 8px rgba(var(--glow), .6); }
+
+  /* the big panels: the Archive's black glass, so the sky shows faintly through */
+  body.aero #chat { background: rgba(var(--glass), .42); border-right: 1px solid rgba(255,255,255,.07); }
+  /* (no backdrop blur on the chat: it only blurred the smooth sky gradient, invisibly, and with the bubbles
+     moving it was redone every frame, about half of their cost) */
+  body.aero #info-tool {
+    background: var(--black); box-shadow: var(--rim); border-color: rgba(255,255,255,.10); }
+  /* the bars at the bottom, like the title bar: the chip bar in its colours, the button deck and the typing bar
+     a darker shade of it */
+  body.aero #chips { background: var(--bar-sheen), var(--bar);
+    border-top: 1px solid #000; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 -1px 0 rgba(255,255,255,.06); }
+  body.aero #compose { background: var(--dark-sheen), var(--bar-dark);
+    border-top: 1px solid #000; box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+  body.aero #side { background: transparent; border-color: rgba(255,255,255,.08); }
+  body.aero #stage { background: var(--stage); }
+  body.aero #buttons { background: var(--dark-sheen), var(--bar-dark);
+    border-top: 1px solid #000; box-shadow: inset 0 1px 0 rgba(255,255,255,.22); }
+  body.aero #info { background: rgba(var(--glass), .74); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    border-color: rgba(255,255,255,.10); }
+
+  /* pills: black glass at rest, the "on" colour when on, the "go" colour for the active tab and Send */
+  body.aero .hbtn, body.aero .tab, body.aero .chip {
+    background: var(--g-dark); border: 1px solid rgba(255,255,255,.16); color: #ececf6; border-radius: 1.1em;
+    box-shadow: var(--rim), 0 1px 3px rgba(0,0,0,.4); text-shadow: 0 1px 1px rgba(0,0,0,.6); }
+  body.aero .hbtn:hover, body.aero .tab:hover, body.aero .btn:hover { filter: brightness(1.18); }
+  body.aero .hbtn.on, body.aero .hbtn.act, body.aero .hbtn.save:not([disabled]), body.aero .chip.on, body.aero .lab-chip .hbtn.cur {
+    background: var(--g-blue); border-color: var(--on-edge); color: #fff; box-shadow: var(--rim), 0 0 10px rgba(var(--glow), .38); }
+  body.aero .tab.on { background: var(--g-green); border-color: var(--go-edge); color: #fff; box-shadow: var(--rim), 0 0 10px rgba(var(--go-glow), .32); }
+  body.aero .hbtn.del.armed, body.aero .hbtn.act.armed, body.aero .chip.rec, body.aero .bg .x.armed {
+    background: var(--g-red); border-color: rgba(255, 160, 160, .6); color: #fff; }
+  body.aero .chip { padding: .28em .85em; border-radius: 4px; border: 1px solid #05070c; box-shadow: var(--bevel-up);
+    background: var(--sheen), var(--cap); color: var(--chipt); }
+  body.aero .chip.on { background: var(--sheen), var(--chip-on); border-color: #05070c; box-shadow: var(--bevel-up), 0 0 8px rgba(var(--glow), .35); }
+  body.aero .chip.rec { border-radius: 4px; border-color: #05070c; box-shadow: var(--bevel-up), 0 0 8px rgba(255, 84, 102, .4); }
+  body.aero .chip.warn { color: var(--warn); border-color: rgba(255, 200, 90, .45); }
+
+  body.aero #log::-webkit-scrollbar-thumb, body.aero #info-body::-webkit-scrollbar-thumb {
+    background: var(--scroll); border-radius: 5px; border: 1px solid var(--scroll-edge); }
+  body.aero #info-body::-webkit-scrollbar { width: 10px; }
+  body.aero .day span { background: var(--g-dark); border-color: rgba(255,255,255,.14); color: var(--dim); box-shadow: var(--rim); }
+  body.aero .msg .who { color: var(--who); }
+  /* message boxes: mostly solid glass now, so the bubbles only glow through a little */
+  body.aero .bubble { border-radius: 1em; box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 2px 10px rgba(0,0,0,.35); }
+  body.aero .her .bubble { background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.01) 44%), var(--her); border-top-left-radius: .3em; }
+  body.aero .you .bubble { background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.01) 44%), var(--you); border-top-right-radius: .3em; }
+  body.aero .aside .bubble { background: rgba(var(--glass), .62); box-shadow: none; }
+  body.aero .live .bubble { box-shadow: 0 0 0 1px rgba(var(--glow), .75) inset, 0 0 14px rgba(var(--glow), .28); }
+  body.aero .narr { color: var(--narr); }
+  body.aero #newer { background: var(--g-blue); border-color: var(--on-edge); box-shadow: var(--rim), 0 4px 14px rgba(0,0,0,.5); }
+
+  body.aero #text, body.aero .find, body.aero .card.lore input, body.aero .card.lore textarea, body.aero .lab-bar input,
+  body.aero .lab-tag select, body.aero .mv-how, body.aero .move input {
+    background: linear-gradient(180deg, rgba(0,0,0,.55), rgba(var(--glass),.65)); border: 1px solid var(--in-edge);
+    border-radius: .9em; box-shadow: inset 0 2px 4px rgba(0,0,0,.55); color: var(--text); }
+  body.aero #text:focus, body.aero .find:focus, body.aero .card.lore input:focus, body.aero .card.lore textarea:focus {
+    border-color: var(--in-focus); box-shadow: inset 0 2px 4px rgba(0,0,0,.55), 0 0 0 2px rgba(var(--glow), .3); }
+  body.aero #send { background: var(--g-green); border: 1px solid var(--go-edge); color: #fff; border-radius: 1.3em;
+    text-shadow: 0 1px 2px rgba(0,0,0,.55); box-shadow: var(--rim), 0 2px 8px rgba(0,0,0,.45); letter-spacing: .02em; }
+  body.aero #send:active { filter: brightness(.9); }
+
+  /* her big buttons: the title bar's caption buttons, bigger: square-cornered, bevelled, dark, with Vista's shine.
+     On = pressed in and lit; recording = pressed in and red. */
+  body.aero .btn { background: var(--sheen), var(--btn); border: 1px solid #03050a;
+    border-radius: 5px; box-shadow: var(--bevel-up), 0 2px 6px rgba(0,0,0,.45);
+    text-shadow: 0 1px 1px rgba(0,0,0,.7); transition: filter .15s, box-shadow .15s; }
+  body.aero .btn .label { color: #f6f6ff; font-weight: 700; letter-spacing: .01em; }
+  body.aero .btn .sub { color: var(--btn-sub); }
+  body.aero .btn:active { box-shadow: inset 1px 1px 3px rgba(0,0,0,.7), inset -1px -1px 0 rgba(255,255,255,.18); }
+  body.aero .btn.on { background: var(--sheen), var(--btn-on); border-color: #03050a;
+    box-shadow: inset 1px 1px 3px rgba(0,0,0,.55), inset -1px -1px 0 rgba(255,255,255,.28), 0 0 12px rgba(var(--glow), .40); }
+  body.aero .btn.on .sub { color: var(--on-sub); }
+  body.aero .btn.rec { background: var(--sheen), linear-gradient(90deg, #6e0f1b 0%, #b42836 60%, #d0404d 100%); border-color: #03050a;
+    box-shadow: inset 1px 1px 3px rgba(0,0,0,.55), inset -1px -1px 0 rgba(255,255,255,.25), 0 0 12px rgba(255, 84, 102, .4); }
+  body.aero .btn.rec .sub { color: #ffe1e4; }
+  body.aero .btn.stop .label { color: #ffd9dd; }
+  body.aero .btn[disabled] { filter: saturate(.4); }
+
+  body.aero .card, body.aero .lab-grp, body.aero .move {
+    background: var(--black); border: 1px solid rgba(255,255,255,.11); border-radius: 1em;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 10px rgba(0,0,0,.3); }
+  body.aero .isec h3 { color: var(--h3); }
+  body.aero .kw { background: rgba(var(--glow), .18); border: 1px solid rgba(var(--glow), .32); color: var(--text); }
+  body.aero pre.raw { background: rgba(0, 0, 0, .8); border-color: rgba(255,255,255,.10); }
+  body.aero pre.raw .mk { background: var(--mk); }
+  body.aero .bg.on, body.aero .fit.on, body.aero .light.on { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(var(--glow), .3), 0 0 14px rgba(var(--glow), .3); }
+  body.aero .fit .wearing { background: var(--g-green); }
+  body.aero #shown { background: var(--shown); border-color: var(--accent); }
+  body.aero #campv { background: var(--black), rgba(var(--glass), .9); border-color: var(--in-edge); border-radius: 1em; }
+  body.aero #toast { background: var(--sheen), var(--toast); border: 1px solid var(--on-edge);
+    border-radius: 1.2em; box-shadow: var(--rim), 0 6px 20px rgba(0,0,0,.5); }
+  body.aero .tier.medium { border-color: rgba(var(--glow), .4); }
+  body.aero .tier.strong { border-color: rgba(var(--go-glow), .5); color: var(--accent2); }
+  body.aero input[type=range] { accent-color: var(--accent); }
+
+  /* trifold: the floating cards in black glass */
+  body.aero[data-layout="trifold"] #chat, body.aero[data-layout="trifold"] #buttons {
+    background: rgba(var(--glass), .5); border: 1px solid rgba(255,255,255,.14);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 10px 40px rgba(0,0,0,.5); }
+  body.aero[data-layout="trifold"] #buttons { background: var(--dark-sheen), var(--bar-dark); }
+  body.aero[data-layout="trifold"] #head { border-radius: 1.1em 1.1em 0 0; }
+  body.aero[data-layout="trifold"] #compose { border-radius: 0 0 1.1em 1.1em; }
+  body.aero[data-layout="trifold"] #buttons { border-radius: 8px; }
+  /* name labels: one of the two is shown (No names hides every name, hers too) */
+  .who .anon { display: none; }
+  body.nonames .who .named { display: none; }
+  body.nonames .who .anon { display: inline; }
+  .card.set input.stext { width: 100%; font: inherit; padding: .45em .7em; border-radius: .6em; margin: .35em 0 .2em;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text); box-sizing: border-box; }
+</style></head>
+<body class="aero">
+<div id="app">
+  <section id="chat">
+    <div id="head"><span class="name">__NAME__</span><span class="status" id="status"></span>
+      <span id="mini"></span>
+      <span id="batt" title="Battery"><span class="cell"><span class="fill"></span></span><span class="pct"></span></span>
+      <button class="hbtn icon" id="b-cam" title="Camera preview: line it up, then show her a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.6"/></svg></button>
+      <button class="hbtn icon" id="b-info" title="Her book: info, summaries, lorebook and settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5C5.5 4.3 8.6 4.3 12 6.3c3.4-2 6.5-2 9-.8v13.2c-2.5-1.2-5.6-1.2-9 .8-3.4-2-6.5-2-9-.8z"/><path d="M12 6.3v13.2"/></svg></button>
+      <button class="hbtn icon" id="b-side" title="Just the chat: show or hide the controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17h-1A1.5 1.5 0 0 1 3 15.5V7a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M7.5 10h9M7.5 13h6"/></svg></button>
+      <button class="hbtn" id="b-full" title="Full screen">&#x26F6;</button></div>
+    <div id="ctx"><div></div></div>
+    <div id="log" data-raw><div class="older" id="older">loading...</div></div>
+    <button id="newer">&darr; newest</button>
+    <div id="shown"><img id="shown-pic" alt=""><span>&#x1F4F7; A picture is ready: it goes with your next message.</span>
+      <button class="hbtn" id="shown-x" title="Don't send it">&#x2715;</button></div>
+    <div id="compose">
+      <button id="attach" title="Show her a picture: camera, clipboard or a file" aria-haspopup="menu">+</button>
+      <textarea id="text" placeholder="Say something to __NAME__..." enterkeyhint="send"></textarea>
+      <button id="send">Send</button>
+    </div>
+  </section>
+  <section id="side">
+    <div id="stage">
+      <div id="bgl"></div>
+      <iframe id="pulse" src="/pulse?embed=1" title="pulse"></iframe>
+      <canvas id="body" aria-label="__NAME__"></canvas>
+      <div id="body-note"></div>
+    </div>
+    <div id="chips"></div>
+    <div id="buttons">
+      <button class="btn" data-a="mic"><span class="label">Mic</span><span class="sub" id="s-mic">off</span></button>
+      <button class="btn" data-a="semi"><span class="label">Semi-auto</span><span class="sub" id="s-semi">off</span></button>
+      <button class="btn stop" data-a="interrupt"><span class="label">Stop</span><span class="sub">her talking</span></button>
+      <button class="btn" data-a="speak"><span class="label">Voice</span><span class="sub" id="s-speak">on</span></button>
+      <button class="btn" data-a="camera"><span class="label">Camera</span><span class="sub" id="s-camera">private</span></button>
+      <button class="btn" data-a="lang"><span class="label">Language</span><span class="sub" id="s-lang">auto</span></button>
+      <button class="btn" data-a="name_gate"><span class="label">Name gate</span><span class="sub" id="s-gate">off</span></button>
+      <button class="btn" id="b-wake" data-a="wake"><span class="label">Wake</span><span class="sub" id="s-wake">awake</span></button>
+    </div>
+  </section>
+</div>
+<div id="attach-menu" role="menu" aria-label="Show her a picture">
+  <button role="menuitem" data-pick="camera">&#x1F4F7; Take a picture<small>Line it up in the camera preview</small></button>
+  <button role="menuitem" data-pick="clipboard">&#x1F4CB; Clipboard<small>The picture you copied (Ctrl+V works too)</small></button>
+  <button role="menuitem" data-pick="upload">&#x1F4C1; Upload<small>A picture file</small></button>
+</div>
+<input type="file" id="attach-file" accept="image/*" hidden>
+<div id="campv" aria-label="Camera preview">
+  <img id="campv-img" alt="What her camera sees">
+  <video id="campv-vid" autoplay muted playsinline aria-label="What her camera sees"></video>
+  <div id="campv-msg"></div>
+  <div class="campv-bar">
+    <button class="hbtn act" id="campv-show">Show her this</button>
+    <button class="hbtn" id="campv-re" title="If the picture is black or stuck: start the camera afresh">Reconnect</button>
+    <select id="campv-dev" title="Which camera" aria-label="Which camera"></select>
+    <span class="grow"></span>
+    <button class="hbtn" id="campv-close" title="Close the preview">&#x2715;</button>
+  </div>
+</div>
+<section id="info" aria-label="Panel">
+  <div id="info-head">
+    <div id="tabs" role="tablist">
+      <button class="tab" data-tab="info">Info</button>
+      <button class="tab" data-tab="card">Card</button>
+      <button class="tab" data-tab="sums">Summaries</button>
+      <button class="tab" data-tab="lore">Lorebook</button>
+      <button class="tab" data-tab="face">Face</button>
+      <button class="tab" data-tab="closet">Closet</button>
+      <button class="tab" data-tab="motions">Motions</button>
+      <button class="tab" data-tab="set">Settings</button>
+    </div>
+    <button class="hbtn" id="i-close" title="Close">&#x2715;</button>
+  </div>
+  <div id="info-tool"></div>
+  <div id="info-body"></div>
+</section>
+<div id="toast"></div>
+<div id="offline">Z-Arc isn't running right now.<br>This page reconnects by itself.</div>
+<script src="/static/pronouns.js"></script>
+<script>
+const NAME = "__NAME__", USER = "__USER__", TOKEN = "__TOKEN__", PAGE = __PAGE_SIZE__;
+const $ = id => document.getElementById(id);
+const log = $("log"), older = $("older");
+let start = null, total = 0, lastIndex = -1, loadingOlder = false, lastDay = null, firstDay = null;
+let live = null, pending = null;
+
+// ---------------- how her words look (the same rules as the terminal) ----------------
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ACTION_WORDS = /^(smiles?|nods?|sighs?|laughs?|giggles?|grins?|winks?|blushes?|shrugs?|waves?|hums?|pauses?|beams?|chuckles?|gasps?|frowns?|pouts?|leans|tilts|blinks?)$/i;
+// narration, with any [tag] in it shown as a tag (her cues work there too)
+const narr = t => t.split(/(\[[^\[\]\n]{1,80}\])/).map((p, k) => k % 2 ? '<span class="tag">' + esc(p) + "</span>" : esc(p)).join("");
+function fmt(raw) {
+  let out = "", i = 0;
+  const text = raw || "";
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === "*") {
+      const j = text.indexOf("*", i + 1);
+      if (j < 0) { out += '<span class="narr">' + narr(text.slice(i + 1)) + "</span>"; break; }
+      const inner = text.slice(i + 1, j), before = text.slice(0, i).replace(/\s+$/, "");
+      const oneWord = inner.trim() && !/\s/.test(inner.trim());
+      const midSentence = before && /[\p{L}\p{N},'"’]$/u.test(before);
+      out += oneWord && midSentence && !ACTION_WORDS.test(inner.trim())
+        ? "<b>" + esc(inner) + "</b>" : '<span class="narr">' + narr(inner) + "</span>";
+      i = j + 1; continue;
+    }
+    if (ch === "[") {
+      const j = text.indexOf("]", i + 1);
+      if (j > i && j - i <= 82 && !text.slice(i + 1, j).includes("[")) {
+        out += '<span class="tag">' + esc(text.slice(i, j + 1)) + "</span>"; i = j + 1; continue;
+      }
+    }
+    let k = i + 1;
+    while (k < text.length && text[k] !== "*" && text[k] !== "[") k++;
+    out += esc(text.slice(i, k)); i = k;
+  }
+  return out;
+}
+
+// ---------------- the log ----------------
+const dayOf = ts => ts ? ts.slice(0, 10) : null;
+function dayLabel(d) {
+  const dt = new Date(d + "T12:00:00"), today = new Date(), y = new Date(Date.now() - 864e5);
+  const same = (a, b) => a.toDateString() === b.toDateString();
+  if (same(dt, today)) return "Today";
+  if (same(dt, y)) return "Yesterday";
+  return dt.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric",
+                                            year: dt.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+const timeOf = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+function dayNode(d) { const n = document.createElement("div"); n.className = "day"; n.innerHTML = "<span>" + esc(dayLabel(d)) + "</span>"; return n; }
+
+// Z-Arc's own words inside the message log (which is otherwise never re-worded): her, him or them
+const zw = t => (window.pronouns ? window.pronouns.swap(t) : t);
+function msgNode(t, extraClass) {
+  const n = document.createElement("div");
+
+  const her = t.role === "companion";
+  n.className = "msg " + (her ? "her" : "you") + (t.aside ? " aside" : "") + (extraClass ? " " + extraClass : "");
+  if (t.i !== undefined) n.dataset.i = t.i;
+  // Two labels, one shown: with names, and without (Settings -> Who's talking: No names, or a message said
+  // while names were off). Without names, only how it came (voice, overheard...) and when.
+  const chan = her ? (t.aside ? zw("to herself") : "")
+                   : (t.channel === "voice" ? "voice" : t.channel === "overheard" ? "overheard" : t.channel === "discord" ? "Discord" : "");
+  const named = her ? NAME + (t.aside ? zw(" (to herself)") : "") : (t.speaker || USER) + (chan ? " (" + chan + ")" : "");
+  const when = timeOf(t.ts), cam = !her && t.camera ? "camera" : "";
+  const line = parts => esc(parts.filter(Boolean).join(" \u00B7 "));
+  const anon = line([chan, cam, when]) || "\u00A0";
+  n.innerHTML = '<div class="who">' + (t.unnamed && t.channel !== "discord" ? anon
+                  : '<span class="named">' + line([named, cam, when]) + '</span><span class="anon">' + anon + "</span>") + "</div>"
+              + '<div class="bubble">' + fmt(t.text) + (t.interrupted ? '<span class="cut">(stopped)</span>' : "") + "</div>";
+  return n;
+}
+
+function atBottom() { return log.scrollHeight - log.scrollTop - log.clientHeight < 90; }
+function toBottom() { log.scrollTop = log.scrollHeight; $("newer").style.display = "none"; }
+
+function appendTurns(turns) {
+  const stick = atBottom();
+  for (const t of turns) {
+    if (t.i <= lastIndex) continue;
+    const d = dayOf(t.ts);
+    if (d && d !== lastDay) { log.appendChild(dayNode(d)); lastDay = d; if (!firstDay) firstDay = d; }
+    log.appendChild(msgNode(t));
+    lastIndex = t.i;
+  }
+  if (stick) toBottom(); else $("newer").style.display = "block";
+}
+
+function prependTurns(turns) {
+  const oldH = log.scrollHeight, oldTop = log.scrollTop;
+  const frag = document.createDocumentFragment();
+  let d0 = null;
+  for (const t of turns) {
+    const d = dayOf(t.ts);
+    if (d && d !== d0) { frag.appendChild(dayNode(d)); d0 = d; }
+    frag.appendChild(msgNode(t));
+  }
+  // The day heading that used to open the list may now repeat the last one just added above it.
+  const firstHead = older.nextSibling;
+  if (d0 && firstHead && firstHead.classList && firstHead.classList.contains("day") && d0 === firstDay) firstHead.remove();
+  if (turns.length && dayOf(turns[0].ts)) firstDay = dayOf(turns[0].ts);
+  older.after(frag);
+  log.scrollTop = oldTop + (log.scrollHeight - oldH);          // the same messages stay under your finger
+}
+
+async function history(before) {
+  const r = await fetch("/api/history?n=" + PAGE + (before !== null && before !== undefined ? "&before=" + before : ""));
+  return r.json();
+}
+function olderLabel() {
+  older.textContent = start > 0 ? "scroll up for older messages (" + start + " more)" : (total ? "the beginning of her history" : "nothing here yet");
+}
+async function loadNewest() {
+  const h = await history(null);
+  total = h.total;
+  if (start === null) {
+    start = h.start; appendTurns(h.turns); toBottom();
+  } else {
+    appendTurns(h.turns.filter(t => t.i > lastIndex));       // after a reconnect: only what's new
+  }
+  olderLabel();
+}
+async function loadOlder() {
+  if (loadingOlder || !start) return;
+  loadingOlder = true; older.textContent = "loading...";
+  try { const h = await history(start); start = h.start; prependTurns(h.turns); } finally { loadingOlder = false; olderLabel(); }
+}
+log.addEventListener("scroll", () => {
+  if (log.scrollTop < 400) loadOlder();
+  if (atBottom()) $("newer").style.display = "none";
+}, { passive: true });
+$("newer").onclick = toBottom;
+
+// ---------------- live: her words as she writes them ----------------
+function clearLive() { if (live) live.node.remove(); if (pending) pending.remove(); live = null; pending = null; }
+function onEvent(m) {
+  if (m.t === "begin") {
+    clearLive();
+    const stick = atBottom();
+    pending = msgNode({ role: "user", speaker: m.speaker, unnamed: m.unnamed, text: m.text, channel: m.channel, ts: new Date().toISOString() }, "pending");
+    log.appendChild(pending);
+    live = { raw: "", aside: m.channel === "overheard", node: null };
+    if (stick) toBottom();
+  } else if (m.t === "piece") {
+    if (!live) live = { raw: "", aside: !!m.aside, node: null };
+    const stick = atBottom();
+    live.raw += m.text;
+    showFeelings(live);
+    if (!live.node) { live.node = msgNode({ role: "companion", text: "", aside: live.aside }, "live"); log.appendChild(live.node); }
+    live.node.querySelector(".bubble").innerHTML = fmt(live.raw.replace(/^\s+/, ""));
+    if (stick) toBottom();
+  } else if (m.t === "turn") {
+    clearLive(); appendTurns(m.turns); total = Math.max(total, lastIndex + 1);
+  } else if (m.t === "state") {
+    showState(m);
+  } else if (m.t === "info") {
+    if (panelOpen() && tab === "info" && infoAt === 0) loadInfo();   // the newest turn, as it lands
+  } else if (m.t === "closing") {
+    // Z-Arc is closing: a window left open (after standby, say) shouldn't linger
+    try { window.close(); } catch (_) {}
+  } else if (m.t === "snap") {
+    if (m.owner === PAGE_ID) snapFor(m.rid);                         // she needs a picture: a still from the live video
+  } else if (m.t === "episode") {
+    if (panelOpen() && tab === "sums") loadSums();                    // she just wrote a new memory
+  } else if (m.t === "toast") {
+    toast(m.text || "");
+  }
+}
+
+// ---------------- her body: feelings on her face ----------------
+const BODY_URL = "__BODY__", EMOTES = __EMOTES__;
+let body = null;
+function cueOf(tag) {
+  // [excited], [happy: very], [an excited tone] -> the cue, by name or synonym (the last word that matches)
+  const inner = tag.toLowerCase().split(":")[0].trim();
+  if (inner in EMOTES.names) return inner;
+  if (inner in EMOTES.synonyms) return EMOTES.synonyms[inner];
+  let hit = null;
+  for (const w of inner.split(/[^a-z']+/)) {
+    if (w in EMOTES.names) hit = w; else if (w in EMOTES.synonyms) hit = EMOTES.synonyms[w];
+  }
+  return hit;
+}
+function showFeelings(lv) {
+  if (!body) return;
+  lv.seen = lv.seen || 0;
+  const re = /\[([^\[\]\n]{1,80})\]/g;
+  re.lastIndex = lv.seen;
+  let m, cue = null;
+  while ((m = re.exec(lv.raw))) {
+    lv.seen = re.lastIndex;
+    // (a tag counts in her *narration* too: "*smiles [happy]*" shows happy)
+    const mv = motionTag(m[1]); if (mv) { queueMotion(mv); continue; }
+    const c = cueOf(m[1]); if (c) cue = c;
+  }
+  if (cue) body.feel(EMOTES.names[cue]);
+}
+// ---- Her motions: .vrma files in config\\motions (the Motions tab), and her [dance: spin] tags ----
+let motions = { enabled: true, tag: "dance", files: [] };
+async function refreshMotions() {
+  try { motions = await getJSON("/api/motions"); } catch (_) {}
+  return motions;
+}
+const isVmd = f => /\.vmd$/i.test(f || "");
+// Her idle: the built-in one, or a looping motion (smoothed where its end meets its start).
+async function applyIdle() {
+  if (!body || !body.setIdle) return;
+  const f = motions.idle && motions.files.find(x => x.file === motions.idle);
+  try {
+    const r = await body.setIdle(f ? motionUrl(f.file) : null, f ? { vmd: isVmd(f.file), loop: f.loop, tidy: motions.tidy !== false } : {});
+    if (r && r.tidy && window.__idleReport !== f.file + r.armFrames + r.straightened) {
+      window.__idleReport = f.file + r.armFrames + r.straightened;
+      const said = [];
+      if (r.straightened) said.push("stood up " + Math.round(r.straightened) + "\u00B0");
+      if (r.armFrames) said.push("arms kept clear in " + Math.round(100 * r.armFrames / (2 * r.frames)) + "% of it");
+      if (said.length && tab === "motions") toast("Her idle, fitted to her: " + said.join(", ") + ".");
+    }
+  } catch (e) { toast("Her idle couldn't start: " + (e.message || e)); }
+}
+function motionUrl(f) { return window.__motionUrl ? window.__motionUrl(f) : keyed("/motions/file") + "&f=" + encodeURIComponent(f); }
+function motionTag(inner) {                         // "dance: spin" -> the file she calls "spin" (if it's on)
+  const m = /^\s*([a-z][a-z0-9_-]*)\s*:\s*(.+?)\s*$/i.exec(inner);
+  if (!m || m[1].toLowerCase() !== (motions.tag || "dance")) return null;
+  const want = m[2].toLowerCase().replace(/\s+/g, " ");
+  const f = motions.files.find(x => x.name === want && x.on);
+  return f ? f.file : null;
+}
+// Her tags take turns: the motion playing, plus at most one waiting (any more are let go).
+// A tap in the Motions tab plays straight away and clears what was waiting.
+const motionQueue = [];
+let motionLoading = false;
+function motionBusy() { return motionLoading || !!(body && body.playing && body.playing()); }
+function queueMotion(file) {
+  if (!body || !body.play) return;
+  if (!motionBusy()) playMotion(file);
+  else if (motionQueue.length < 1) motionQueue.push(file);
+}
+setInterval(() => { if (motionQueue.length && !motionBusy()) playMotion(motionQueue.shift()); }, 150);
+async function playMotion(file, now) {
+  if (!body || !body.play) return;
+  if (now) motionQueue.length = 0;
+  motionLoading = true;
+  try { await body.play(motionUrl(file), { vmd: isVmd(file) }); } catch (e) { toast("That motion couldn't play: " + (e.message || e)); }
+  finally { motionLoading = false; }
+}
+// ---- Her background's look, and how finely she's drawn (the Closet) ----
+let bgfx = { brightness: 100, contrast: 100, saturation: 100, blur: 0 }, look = { detail: "1.5", soften: 0, lens: 15, brows: 4, outlines: 2, hair_outlines: 1.25, eye_reach: 2, head_follow: "on", shadows: "on", shadow_strength: 70, shadow_soft: 7, light_side: 0, light_height: 50,
+  contour: 45, contour_width: 5, shading: 100, hair_guard: "on", long_hair_arms: "through", eyes_through: "off", eyes_through_pct: 50, nose: "original", nose_strength: 100, nose_size: 100, nose_y: 0, rim: "on", rim_strength: 50, rim_color: "lilac", rim_width: 5 };
+const RIM_COLORS = { lilac: "#b89aff", sky: "#8cc8ff", rose: "#ff9ec4", warm: "#ffc98a", white: "#ffffff", mint: "#9af0d0" };
+function applyBgfx() {
+  $("bgl").style.filter = "brightness(" + bgfx.brightness + "%) contrast(" + bgfx.contrast + "%) saturate(" + bgfx.saturation + "%)"
+    + (bgfx.blur ? " blur(" + bgfx.blur + "px)" : "");
+}
+function applyLook() {
+  if (body && body.setDetail) body.setDetail(look.detail);
+  if (body && body.setLens) body.setLens(look.lens || 15);
+  if (body && body.setBrows) body.setBrows(look.brows ?? 4);
+  if (body && body.setOutlines) body.setOutlines(look.outlines ?? 2, look.hair_outlines ?? 1.25);
+  if (body && body.setEyeReach) body.setEyeReach(look.eye_reach ?? 2);
+  if (body && body.setHeadFollow) body.setHeadFollow((look.head_follow || "on") !== "off");
+  if (body && body.setShadows) body.setShadows((look.shadows || "on") !== "off", look.shadow_strength ?? 70, look.shadow_soft ?? 7);
+  if (body && body.setLightFrom) body.setLightFrom(look.light_side ?? 0, look.light_height ?? 50);
+  if (body && body.setContour) body.setContour(look.contour ?? 45, look.contour_width ?? 5);
+  if (body && body.setShading) body.setShading(look.shading ?? 100);
+  if (body && body.setEyesThrough) body.setEyesThrough((look.eyes_through || "on") !== "off", look.eyes_through_pct ?? 50);
+  if (body && body.setHairGuard) body.setHairGuard((look.hair_guard || "on") !== "off", look.long_hair_arms || "through");
+  if (body && body.setNose) body.setNose(look.nose || "original", look.nose_strength ?? 100, look.nose_size ?? 100, look.nose_y ?? 0);
+  if (body && body.setRim) {
+    const c = String(look.rim_color || "lilac");
+    body.setRim((look.rim || "on") !== "off", look.rim_strength ?? 50, /^#[0-9a-f]{6}$/i.test(c) ? c : (RIM_COLORS[c] || RIM_COLORS.lilac), look.rim_width ?? 5);
+  }
+  $("body").style.filter = look.soften ? "blur(" + (look.soften / 10) + "px)" : "";
+}
+// ---- Her lighting (chosen in the Closet) ----
+let herLight = { preset: "studio", level: 100 }, spaceRGB = null;
+function applyLight() { if (body && body.setLight) body.setLight(herLight.preset, herLight.level, spaceRGB); }
+function spaceColour(url) {
+  // her background's average colour, for "Match her space" (her dark glow when there's no picture)
+  if (!url) { spaceRGB = [0.42, 0.25, 0.62]; applyLight(); return; }
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const c = document.createElement("canvas"); c.width = c.height = 12;
+      const g = c.getContext("2d"); g.drawImage(im, 0, 0, 12, 12);
+      const d = g.getImageData(0, 0, 12, 12).data; let r = 0, gr = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; gr += d[i + 1]; b += d[i + 2]; }
+      const n = d.length / 4; spaceRGB = [r / n / 255, gr / n / 255, b / n / 255]; applyLight();
+    } catch (_) {}
+  };
+  im.src = url;
+}
+spaceColour("");
+function bodyNote(text) {      // her body's problems also go to the console, where they're easy to find later
+  fetch("/api/note", { method: "POST", headers: { "Content-Type": "application/json", "X-Zarc-Token": TOKEN }, body: JSON.stringify({ text }) }).catch(() => {});
+}
+function startHerBody(url, quiet) {
+  // -> true once she's showing. (quiet: a retry at startup, so a failure is only noted, not toasted)
+  document.body.classList.add("has-body");
+  $("body-note").textContent = "waking her up...";
+  const c = $("body");
+  let said = "";
+  return import("/static/body.js").then(mod => mod.startBody(c, url, problem => {
+    said = problem; document.body.classList.remove("has-body"); $("body-note").textContent = "";
+    bodyNote(problem); if (!quiet) toast(problem);
+  })).then(b => { body = b; $("body-note").textContent = ""; if (b) { b.setFaces(EMOTES.faces || {}); b.setResting(EMOTES.resting ?? null); if (EMOTES.parts) b.setParts(EMOTES.parts); applyLight(); applyLook(); applyIdle(); }
+                  if (b && panelOpen() && tab === "face") showFace();
+                  if (b) watchLost(c, b);
+                  return !!b; })
+    .catch(e => { document.body.classList.remove("has-body"); $("body-note").textContent = "";
+                  bodyNote("her body couldn't start: " + (e && e.message || e)); if (!quiet) toast("Her body couldn't start: " + (e && e.message || e)); return false; });
+}
+function watchLost(c, b) {
+  // The graphics chip can drop her drawing (busy loading her brain at startup, waking from sleep). Her body is
+  // then built again on a fresh canvas, rather than left blank.
+  c.addEventListener("webglcontextlost", e => {
+    e.preventDefault();
+    if ($("body") !== c || body !== b) return;        // (her old outfit being let go of: expected)
+    bodyNote("her drawing was lost by the graphics chip; building her body again");
+    setTimeout(() => { if ($("body") === c && body === b) changeOutfit(true); }, 1500);
+  });
+}
+async function changeOutfit(quiet) {
+  // Another of her models: the old one is let go of (its memory freed), the new one drawn on a fresh canvas.
+  let url = "";
+  try { url = (await (await fetch(window.__bodyInfoUrl || "/body/info")).json()).url; } catch (_) {}
+  if (!url) return false;
+  if (body) { const old = body; body = null; old.stop(); }
+  const c = $("body"), fresh = c.cloneNode(false);
+  c.replaceWith(fresh);
+  return startHerBody(url, quiet);
+}
+async function bootBody() {
+  // At startup her body sometimes doesn't come up the first time (the graphics chip or Z-Arc still busy
+  // starting). It's tried again a few times on its own before giving up; she's shown as soon as one works.
+  if (await startHerBody(BODY_URL, true)) return;
+  for (const wait of [3, 8, 20, 45]) {
+    await new Promise(r => setTimeout(r, wait * 1000));
+    if (body) return;                                   // (chosen by hand meanwhile)
+    if (await changeOutfit(true)) { bodyNote("her body loaded on a retry"); return; }
+  }
+  toast("Her body couldn't be loaded. Tap her outfit in the Closet to try again.");
+}
+if (BODY_URL) bootBody();
+// After the whole script has run (keyed() is defined further down): her saved idle, from the start.
+setTimeout(async function first(tries) {
+  const before = JSON.stringify(motions);
+  await refreshMotions();
+  if (JSON.stringify(motions) === before && (tries || 0) < 5) return setTimeout(() => first((tries || 0) + 1), 1500);
+  applyIdle();
+}, 0);
+
+// ---------------- what's switched on ----------------
+const CAM = { private: "private", manual: "look", auto: "on" };
+function chip(text, cls) { return '<span class="chip ' + (cls || "") + '">' + esc(text) + "</span>"; }
+function setBtn(a, on, sub, cls) {
+  const b = document.querySelector('[data-a="' + a + '"]'); if (!b) return;
+  b.classList.toggle("on", !!on && cls !== "rec"); b.classList.toggle("rec", cls === "rec");
+  if (sub !== undefined) { const s = b.querySelector(".sub"); if (s) s.textContent = sub; }
+}
+let lastState = {};
+function showState(s) {
+  lastState = s;
+  const mic = s.recording ? "recording" : "";
+  $("status").textContent = !s.in_chat ? 'not in "Talk to ' + NAME + '" right now'
+    : s.resting ? "resting" : s.status ? s.status + "..." : s.speaking ? "speaking" : s.busy ? "thinking..." : "";
+  let c = "";
+  if (mic === "recording") c += chip("recording", "rec");
+  if (s.semi) c += chip("semi-auto", "on");
+  if (s.resting) c += chip("resting", "warn");
+  if (s.lang) c += chip(s.lang, "on");
+  if (s.camera !== "private") c += chip("camera: " + CAM[s.camera], "on");
+  if (s.name_gate) c += chip("name gate", "on");
+  if (s.soundboard) c += chip("soundboard", "on");
+  if (s.in_chat && s.voice === false) c += chip("voice off", "warn");
+  if (s.in_chat && s.hearing === false) c += chip("hearing loading", "warn");
+  $("chips").innerHTML = c;
+  // Shown in the header when the controls are tucked away: just what matters at a glance.
+  $("mini").innerHTML = (mic === "recording" ? chip("rec", "rec") : "") + (s.semi ? chip("semi", "on") : "")
+                      + (s.resting ? chip("resting", "warn") : "");
+  setBtn("mic", mic === "recording", mic === "recording" ? "tap to send" : "off", mic === "recording" ? "rec" : "");
+  setBtn("semi", s.semi, s.semi ? "on" : "off");
+  setBtn("speak", s.voice !== false, s.voice === false ? "off" : "on");
+  setBtn("camera", s.camera !== "private", s.camera);
+  setBtn("lang", !!s.lang, s.lang || "auto");
+  setBtn("name_gate", s.name_gate, s.name_gate ? "on" : "off");
+  setBtn("wake", s.resting, s.resting ? "she's resting" : "awake");
+  $("b-wake").disabled = !s.resting;
+  document.querySelectorAll("[data-a]").forEach(b => { if (b.dataset.a !== "interrupt" && b.dataset.a !== "wake") b.disabled = !s.in_chat; });
+  // Her space's background (behind her body).
+  if (s.light && (s.light.preset !== herLight.preset || s.light.level !== herLight.level)) { herLight = { ...s.light }; applyLight(); }
+  if (s.bgfx && JSON.stringify(s.bgfx) !== JSON.stringify(bgfx)) { bgfx = { ...s.bgfx }; applyBgfx(); }
+  if (s.look && JSON.stringify(s.look) !== JSON.stringify(look)) { look = { ...s.look }; applyLook(); }
+  if (s.background !== undefined && s.background !== shownBg) {
+    shownBg = s.background;
+    $("bgl").style.backgroundImage = s.background ? 'url("' + bgUrl(s.background) + '")' : "";
+    spaceColour(s.background ? bgUrl(s.background) : "");
+  }
+  document.body.classList.toggle("shown", !!s.shown_picture);
+  if (!s.shown_picture) $("shown-pic").removeAttribute("src");
+  camMode = s.camera;
+  if (camMode === "private" && document.body.classList.contains("campv")) closePreview("The camera went private.");
+  if (s.cam) { cam.cfg = s.cam; camSync(); }
+  if ("names" in s) document.body.classList.toggle("nonames", !s.names);       // Settings -> Who's talking: No names
+  if (s.pronouns && window.pronouns) window.pronouns.set(s.pronouns);     // Her, Him or Them (setup)
+  if (s.theme) for (const el of [document.documentElement, document.body]) {   // Settings -> Look
+    el.classList.toggle("aero", true);                 // (Classic and Lila are Maria Edition's; Standard has Aero only)
+    el.classList.toggle("t-orange", s.theme === "orange");
+    el.classList.toggle("t-silver", s.theme === "silver");
+  }
+  if ("busy" in s || "speaking" in s) document.body.classList.toggle("her-busy", !!(s.busy || s.speaking));
+  if (s.bubbles) for (const b of ["moving", "calm", "still", "off"]) document.body.classList.toggle("bubbles-" + b, s.bubbles === b);
+  if (s.layout && s.layout !== wantLayout) { wantLayout = s.layout; layout(); }
+  const b = s.battery, bn = $("batt");
+  bn.classList.toggle("show", !!b);
+  if (b) {
+    bn.querySelector(".fill").style.width = "calc(" + Math.max(3, b.percent) + "% - 2px)";
+    bn.querySelector(".pct").textContent = b.percent + "%";
+    bn.classList.toggle("low", !b.plugged && b.percent <= 25 && b.percent > 10);
+    bn.classList.toggle("crit", !b.plugged && b.percent <= 10);
+    bn.classList.toggle("plugged", b.plugged);
+    bn.title = "Battery " + b.percent + "%" + (b.plugged ? (b.charging ? ", charging" : ", plugged in")
+      : b.minutes_left ? ", about " + (b.minutes_left >= 60 ? Math.floor(b.minutes_left / 60) + " h " : "") + (b.minutes_left % 60) + " min left" : "");
+  }
+  if (s.cap) $("ctx").firstElementChild.style.width = Math.min(100, 100 * s.context / s.cap) + "%";
+}
+
+// ---------------- talking to her, pressing buttons ----------------
+function toast(t) { const n = $("toast"); n.textContent = t; n.style.display = "block"; clearTimeout(n._t); n._t = setTimeout(() => n.style.display = "none", 3500); }
+async function post(path, body) {
+  try {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Zarc-Token": TOKEN }, body: JSON.stringify(body) });
+    if (r.status === 403) { location.reload(); return false; }      // Z-Arc restarted: this page's key is old
+    const d = await r.json();
+    if (!d.ok) toast(d.problem || d.error || "that didn't work");
+    return d.ok;
+  } catch (e) { toast("Z-Arc isn't answering"); return false; }
+}
+async function send() {
+  const box = $("text"), t = box.value.trim();
+  if (!t) return;
+  if (await post("/api/say", { text: t })) { box.value = ""; grow(); toBottom(); typingNoted = false; }
+}
+function grow() { const b = $("text"); b.style.height = "auto"; b.style.height = Math.min(b.scrollHeight + 2, innerHeight * 0.25) + "px"; }
+$("text").addEventListener("input", grow);
+$("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+$("send").onclick = send;
+document.querySelectorAll("[data-a]").forEach(b => b.addEventListener("click", () => post("/api/action", { action: b.dataset.a })));
+$("b-full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+
+// ---------------- the panel: Info, Summaries, Lorebook, Settings ----------------
+let tab = "info";
+try { tab = localStorage.getItem("zarc-tab") || "info"; } catch (_) {}
+const keyed = path => path + (path.includes("?") ? "&" : "?") + "k=" + encodeURIComponent(TOKEN);
+async function getJSON(path) {
+  const r = await fetch(keyed(path));
+  if (r.status === 403) { location.reload(); throw new Error("old page"); }
+  return r.json();
+}
+function sec(title, inner) { return '<div class="isec"><h3>' + esc(title) + "</h3>" + inner + "</div>"; }
+const panelOpen = () => document.body.classList.contains("info");
+function showTab(name) {
+  if (tab === "face" && name !== "face") leaveFace();
+  if (["closet", "motions"].includes(tab) && name !== tab) { document.body.classList.remove("lab"); $("info").style.bottom = ""; }
+  tab = name;
+  try { localStorage.setItem("zarc-tab", name); } catch (_) {}
+  document.querySelectorAll("#tabs .tab").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  $("info-tool").innerHTML = ""; $("info-body").innerHTML = '<div class="none">loading...</div>'; $("info-body").scrollTop = 0;
+  placeLab();      // move the panel now, before it's drawn: it used to move only once the tab had loaded, so for a
+                   // moment it sat over her stage (and its frosted glass flashed her bright model across it)
+  ({ info: loadInfo, card: loadCard, sums: loadSums, lore: loadLore, face: loadFace, closet: loadCloset, motions: loadMotions, set: loadSettings })[name]();
+}
+document.querySelectorAll("#tabs .tab").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$("b-info").onclick = () => {
+  const on = !panelOpen();
+  document.body.classList.toggle("info", on); $("b-info").classList.toggle("on", on);
+  if (on) showTab(tab); else leaveFace();
+};
+$("i-close").onclick = () => { document.body.classList.remove("info"); $("b-info").classList.remove("on"); leaveFace(); };
+
+// ---- Face: mix her face from its single parts, save it, and choose which of her tags shows it ----
+// Like VTube Studio's expressions. Faces are saved by the parts' VRoid names (config\body\faces.json),
+// so they still work after her model is edited and exported again.
+const LAB_GROUPS = [["Brows", /^Fcl_BRW_/], ["Eyes", /^Fcl_EYE_/], ["Mouth", /^Fcl_MTH_/], ["Teeth", /^Fcl_HA_/],
+                    ["Whole face (VRoid's presets)", /^Fcl_ALL_/], ["Other", /./]];
+const lab = { cur: {}, name: "", talking: false, data: null, open: new Set(["Brows", "Eyes", "Mouth"]) };
+function shapeLabel(n) {
+  return n.replace(/^Fcl_(BRW|EYE|MTH|HA|ALL)_/, "").replace(/SkinFung/, "Fang (skin)")
+    .replace(/Fung(\d?)/, (m, d) => "Fang" + (d ? " " + d : "")).replace(/_R$/, " (right)").replace(/_L$/, " (left)")
+    .replace(/^([AIUEO])$/, "Talking $1").replace(/_/g, " ");
+}
+function leaveFace() {
+  if (body) { body.hold(null); body.talk(false); }
+  lab.talking = false;
+  document.body.classList.remove("lab"); $("info").style.bottom = "";
+}
+function placeLab() {
+  // Wide: the panel moves over the chat (CSS). Narrower: it stops just above her stage, if that leaves room.
+  if (!(panelOpen() && ["face", "closet", "motions"].includes(tab))) return;
+  document.body.classList.add("lab");
+  const st = $("stage").getBoundingClientRect(), wide = ["wide", "trifold"].includes(document.body.dataset.layout);
+  $("info").style.bottom = !wide && st.height > 40 && st.top > innerHeight * 0.4 ? Math.round(innerHeight - st.top) + "px" : "";
+}
+addEventListener("resize", placeLab);
+async function loadFace() {
+  let d;
+  try { d = await getJSON("/api/faces"); } catch (_) { return; }
+  lab.data = d;
+  Object.assign(EMOTES, d.emotes);
+  if (body) { body.setFaces(d.faces); body.setResting(d.resting ?? null); }
+  showFace();
+}
+function labPart(spec) {                                   // "smug:0.8" -> ["smug", 80]
+  const [f, k] = String(spec || "").split(":");
+  return [f.trim(), k === undefined ? 100 : Math.round(+k * 100) || 100];
+}
+function showFace() {
+  if (tab !== "face" || !lab.data) return;
+  const el = $("info-body"), d = lab.data;
+  if (!body) {
+    el.innerHTML = '<div class="none">Her body isn\'t showing, so there\'s no face to work on yet. (A .vrm in config\\body, and Settings: Her body.)</div>';
+    return;
+  }
+  body.hold(lab.cur); body.talk(lab.talking);
+  placeLab();
+  const names = Object.keys(d.faces).sort((a, b) => a.localeCompare(b));
+  let h = sec("Her faces", names.length
+    ? '<div class="lab-chips">' + names.map(n => '<span class="lab-chip"><button class="hbtn' + (n === lab.name ? " cur" : "")
+        + '" data-load="' + esc(n) + '">' + esc(n) + '</button><button class="hbtn x" data-del="' + esc(n)
+        + '" title="Delete (tap twice)">\u2715</button></span>').join("") + "</div>"
+    : '<div class="none">None yet: make one below and save it.</div>');
+  const shapes = body.shapes(), used = new Set();
+  let groups = "";
+  for (const [g, re] of LAB_GROUPS) {
+    const list = shapes.filter(n => !used.has(n) && re.test(n)).sort();
+    list.forEach(n => used.add(n));
+    if (!list.length) continue;
+    const on = list.filter(n => lab.cur[n]).length;
+    groups += '<details class="lab-grp" data-grp="' + esc(g) + '"' + (lab.open.has(g) ? " open" : "") + "><summary>" + esc(g)
+      + " <span>(" + list.length + (on ? ", " + on + " in use" : "") + ")</span></summary>"
+      + list.map(n => { const v = Math.round((lab.cur[n] || 0) * 100);
+          return '<label class="lab-row' + (v ? " on" : "") + '" title="' + esc(n) + '"><span>' + esc(shapeLabel(n)) + "</span>"
+            + '<input type="range" min="0" max="100" value="' + v + '" data-shape="' + esc(n) + '"><b>' + v + "</b></label>"; }).join("")
+      + "</details>";
+  }
+  h += sec("Make a face", '<div class="lab-bar"><input id="lab-name" placeholder="Name it (smug, wink...)" maxlength="40" value="'
+      + esc(lab.name) + '"><button class="hbtn act" id="lab-save">Save</button><button class="hbtn' + (lab.talking ? " on" : "")
+      + '" id="lab-talk">' + (lab.talking ? "Stop talking" : "Try talking") + '</button><button class="hbtn" id="lab-clear">Clear</button></div>'
+      + '<div class="none" style="margin-top:.4em">Her face changes as you slide. "Try talking" shows it while she speaks. '
+      + "Her normal feelings come back when you leave this tab.</div>" + groups);
+  const opts = names.map(n => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("");
+  {                                                          // her resting face
+    const rs = d.resting ?? "soft smile", [rf, rk] = rs ? labPart(rs) : ["", 100];
+    const ropts = [["", "neutral (no face)"], ...(d.builtin || ["soft smile"]).map(n => [n, n + " (built in)"]), ["happy", "happy (VRoid's)"],
+                   ["relaxed", "relaxed (VRoid's)"], ...names.map(n => [n, n])];
+    h += sec("Her resting face", '<div class="none" style="margin-bottom:.4em">The face she wears when no feeling is showing, '
+      + "and goes back to after one fades. Make a face above (a smile, her mouth a little wider...), save it, and pick it here."
+      + '</div><div class="lab-tag"><span class="kw">resting</span><select id="lab-rest">'
+      + ropts.map(([v, l]) => '<option value="' + esc(v) + '"' + (v === rf ? " selected" : "") + ">" + esc(l) + "</option>").join("")
+      + '</select><input type="range" min="10" max="100" step="5" value="' + rk + '" id="lab-restk"' + (rf ? "" : " disabled")
+      + ' title="How strongly"></div>');
+  }
+  h += sec("Her tags", '<div class="none" style="margin-bottom:.4em">Which face each of her tags shows. "Its own mix" is '
+      + "the built-in one (or the cue's own emote); the slider is how strongly a face shows.</div>"
+      + d.tags.map(t => {
+          const [f, k] = t.chosen == null ? ["", 100] : t.chosen === "" ? ["__none", 100] : labPart(t.chosen);
+          return '<div class="lab-tag"><span class="kw">[' + esc(t.tag) + ']</span><select data-tag="' + esc(t.tag) + '">'
+            + '<option value="">its own mix' + (t.default ? " (" + esc(t.default.replace(/,/g, ", ")) + ")" : "") + "</option>"
+            + '<option value="__none">no face (neutral)</option>'
+            + opts.replace('value="' + esc(f) + '"', 'value="' + esc(f) + '" selected') + "</select>"
+            + '<input type="range" min="10" max="100" step="5" value="' + k + '" data-tagk="' + esc(t.tag) + '"'
+            + (f && f !== "__none" ? "" : " disabled") + ' title="How strongly"></div>';
+        }).join(""));
+  el.innerHTML = h;
+  if (d.tags.length) el.querySelectorAll("select[data-tag]").forEach(sel => {
+    const t = d.tags.find(x => x.tag === sel.dataset.tag);
+    if (t && t.chosen === "") sel.value = "__none";
+  });
+}
+$("info-body").addEventListener("input", e => {
+  const r = e.target;
+  if (tab !== "face" || !r.dataset) return;
+  if (r.dataset.shape) {
+    const v = +r.value;
+    if (v) lab.cur[r.dataset.shape] = v / 100; else delete lab.cur[r.dataset.shape];
+    r.nextElementSibling.textContent = v; r.parentElement.classList.toggle("on", !!v);
+    if (body) body.hold(lab.cur);
+  } else if (r.id === "lab-name") lab.name = r.value;
+});
+$("info-body").addEventListener("toggle", e => {
+  const g = e.target.dataset && e.target.dataset.grp;
+  if (g) e.target.open ? lab.open.add(g) : lab.open.delete(g);
+}, true);
+async function labMap(tag) {
+  const sel = document.querySelector('select[data-tag="' + CSS.escape(tag) + '"]'), k = document.querySelector('input[data-tagk="' + CSS.escape(tag) + '"]');
+  const v = sel.value, spec = v === "" ? null : v === "__none" ? "" : (+k.value >= 100 ? v : v + ":" + (+k.value / 100));
+  k.disabled = !v || v === "__none";
+  if (await post("/api/faces", { action: "map", tag, spec })) { await loadFace(); toast("[" + tag + "] " + (spec === null ? "uses its own mix again." : spec === "" ? "shows no face." : "shows " + v + ".")); }
+}
+async function labRest() {
+  const sel = $("lab-rest"), k = $("lab-restk"), v = sel.value;
+  const spec = !v ? "" : (+k.value >= 100 ? v : v + ":" + (+k.value / 100));
+  k.disabled = !v;
+  if (await post("/api/faces", { action: "resting", spec })) { await loadFace(); toast(v ? "Her resting face: " + v + (+k.value < 100 ? " (" + k.value + "%)" : "") + "." : "Her resting face: neutral."); }
+}
+$("info-body").addEventListener("change", e => {
+  const r = e.target;
+  if (tab !== "face" || !r.dataset) return;
+  if (r.id === "lab-rest" || r.id === "lab-restk") return void labRest();
+  if (r.dataset.tag) labMap(r.dataset.tag);
+  else if (r.dataset.tagk) labMap(r.dataset.tagk);
+});
+$("info-body").addEventListener("click", async e => {
+  if (tab !== "face") return;
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.load) {
+    lab.cur = { ...(lab.data.faces[b.dataset.load] || {}) }; lab.name = b.dataset.load; showFace();
+  } else if (b.dataset.del) {
+    if (!b.classList.contains("armed")) { b.classList.add("armed"); setTimeout(() => b.classList.remove("armed"), 2500); return; }
+    if (await post("/api/faces", { action: "delete", name: b.dataset.del })) {
+      toast("Deleted " + b.dataset.del + "."); if (lab.name === b.dataset.del) lab.name = ""; loadFace();
+    }
+  } else if (b.id === "lab-save") {
+    const name = $("lab-name").value.trim();
+    if (await post("/api/faces", { action: "save", name, shapes: lab.cur })) { lab.name = name; toast("Saved " + name + "."); loadFace(); }
+  } else if (b.id === "lab-talk") {
+    lab.talking = !lab.talking; if (body) body.talk(lab.talking);
+    b.classList.toggle("on", lab.talking); b.textContent = lab.talking ? "Stop talking" : "Try talking";
+  } else if (b.id === "lab-clear") {
+    lab.cur = {}; lab.name = ""; showFace();
+  }
+});
+
+// ---- Info: what came to mind, and exactly what was sent ----
+let infoData = null, infoAt = 0;
+const mediaUrl = (n, i) => window.__mediaUrl ? window.__mediaUrl(n, i) : keyed("/api/media?n=" + n + "&i=" + i);
+async function loadInfo() {
+  try { infoData = await getJSON("/api/info"); } catch (_) { infoData = null; }
+  infoAt = 0; showInfo();
+}
+function marked(text, counter, media) {
+  // <__media__> is where a clip or picture went in: shown as a labelled marker, numbered like the files below.
+  return esc(text).replace(/&lt;__media__&gt;/g, () => {
+    const m = media[counter.i], label = m ? (m.kind === "image" ? "picture " : "audio ") + (counter.i + 1) : "media";
+    counter.i++; return '<span class="mk">[' + label + "]</span>";
+  });
+}
+function showInfo() {
+  if (tab !== "info") return;
+  const body = $("info-body"), list = infoData && infoData.entries || [];
+  $("info-tool").innerHTML = '<button class="hbtn" id="i-prev" title="Older turn">&#x25C0;</button>'
+    + '<span id="i-which"></span><button class="hbtn" id="i-next" title="Newer turn">&#x25B6;</button>';
+  $("i-prev").onclick = () => { infoAt++; showInfo(); body.scrollTop = 0; };
+  $("i-next").onclick = () => { infoAt--; showInfo(); body.scrollTop = 0; };
+  $("i-prev").disabled = infoAt >= list.length - 1; $("i-next").disabled = infoAt <= 0;
+  if (!list.length) {
+    body.innerHTML = '<div class="isec"><div class="none">Nothing yet. After her next reply, this shows what came to mind '
+      + "for her (and which words brought it up), anything she looked up or looked at, and exactly what she was sent, "
+      + "your voice and pictures included. The last " + ((infoData && infoData.keep) || 5)
+      + " turns are kept here, in memory only.</div></div>";
+    return;
+  }
+  const e = list[infoAt];
+  $("i-which").textContent = (infoAt === 0 ? "last turn" : infoAt + " turn" + (infoAt > 1 ? "s" : "") + " before")
+    + " · " + timeOf(e.ts);
+  const t = e.tokens || {};
+  let h = '<div class="meta"><span>' + esc(e.channel) + "</span>"
+    + (t.cached !== undefined ? "<span><b>" + t.cached + "</b> from cache</span><span><b>" + t.read_new + "</b> read new</span><span><b>"
+       + t.generated + "</b> generated</span><span><b>" + t.context_used + "</b> context</span>" : "")
+    + (e.ttft !== null && e.ttft !== undefined ? "<span>first word <b>" + e.ttft + " s</b></span>" : "")
+    + (e.wrapped_up_at ? "<span>wrapping up from <b>" + e.wrapped_up_at + "</b> tokens</span>" : "")
+    + (e.roam ? "<span>temperature <b>" + esc(e.roam) + "</b>" + (e.roam_heated ? " (heated up)" : "") + "</span>" : "")
+    + (e.interrupted ? '<span style="color:var(--warn)">stopped</span>' : "")
+    + (e.cut_short ? '<span style="color:var(--warn)">the model server stopped her partway</span>' : "")
+    + (e.guarded ? '<span style="color:var(--warn)">message guard: asked again (her line was only a thought marker)</span>' : "") + "</div>";
+  h += sec("What came to mind", e.memories.length ? e.memories.map(m =>
+      '<div class="card"><div class="row"><span class="tier ' + esc(m.tier || "") + '">' + esc(m.tier || "") + "</span>"
+      + "<span>" + esc(m.kind === "episode" ? "a memory she wrote" : "a past conversation") + " · " + esc(m.when)
+      + (m.date ? " (" + esc(m.date) + ")" : "") + " · score <b>" + m.score + "</b></span></div>"
+      + '<div class="row">matched: ' + (m.hits.length ? m.hits.map(w => '<span class="kw">' + esc(w) + "</span>").join("") : "—") + "</div>"
+      + '<div class="quote">' + esc(m.given) + "</div>"
+      + (m.text && m.tier !== "strong" ? '<details><summary>the whole memory</summary><div class="quote dim">' + esc(m.text) + "</div></details>" : "")
+      + "</div>").join("") : '<div class="none">Nothing this turn.</div>');
+  if (e.lookups.length) h += sec("What she looked up", e.lookups.map(l =>
+      '<div class="card"><div class="row"><span class="kw">[recall' + (l.asked ? ": " + esc(l.asked) : "") + "]</span>"
+      + "<span>" + esc(l.mode) + (l.deep ? ", deep" : "") + " · " + l.found + " found</span></div>"
+      + '<div class="quote">' + esc(l.block) + "</div></div>").join(""));
+  const pics = e.media.map((m, i) => [m, i]).filter(([m]) => m.kind === "image");
+  const clips = e.media.map((m, i) => [m, i]).filter(([m]) => m.kind === "audio");
+  if (pics.length || e.looks.length) h += sec("What she saw",
+      (e.looks.length ? '<div class="meta">' + e.looks.map(l => "<span>[look] → <b>" + esc(l.saw ? l.size : (l.problem || l.camera))
+        + "</b></span>").join("") + "</div>" : "")
+      + '<div class="media">' + pics.map(([m, i]) => '<figure><img loading="lazy" src="' + mediaUrl(e.n, i) + '" alt="picture ' + (i + 1)
+        + '"><figcaption>picture ' + (i + 1) + " · " + m.kb + " KB</figcaption></figure>").join("") + "</div>");
+  if (clips.length) h += sec("What she heard", '<div class="media">' + clips.map(([m, i]) =>
+      '<figure><audio controls preload="none" src="' + mediaUrl(e.n, i) + '"></audio><figcaption>audio ' + (i + 1)
+      + " · " + m.seconds + " s</figcaption></figure>").join("") + "</div>");
+  if (e.notes.length) h += sec("Her notes this turn", e.notes.map(n => '<div class="quote dim">' + esc(n) + "</div>").join(""));
+  const counter = { i: 0 };
+  h += sec("Your turn, exactly as sent", '<pre class="raw">' + marked(e.sent, counter, e.media) + "</pre>"
+      + (e.kept ? '<details><summary>what stayed in her context afterwards</summary><pre class="raw">' + esc(e.kept) + "</pre></details>" : ""));
+  h += sec("What she wrote, raw", '<pre class="raw">' + marked(e.raw, counter, e.media) + "</pre>");
+  if (e.spoken) h += sec("What went to her voice", '<pre class="raw">' + esc(e.spoken) + "</pre>");
+  if (e.requests && e.requests.length) h += sec("Asking the model", '<div class="meta">' + e.requests.map((r, i) =>
+      "<span>" + (i + 1) + ": room <b>" + r.room + "</b>" + (r.nudge ? ", nudge <b>" + r.nudge + "</b>" : "")
+      + (r.newline_cut ? ", newline cut" : "") + " → wrote <b>" + r.wrote + "</b>, "
+      + esc({ eos: "she ended", limit: "out of room", word: "end of line", error: "server error", stopped: "stopped" }[r.ended] || r.ended || "?")
+      + "</span>").join("") + "</div>" + (e.cut_short ? '<div class="quote dim">' + esc(e.cut_short) + "</div>" : ""));
+  h += sec("The whole prompt", "<details><summary>show all " + e.prompt.length.toLocaleString() + ' characters</summary><pre class="raw">'
+      + marked(e.prompt, { i: 0 }, e.media) + "</pre></details>");
+  body.innerHTML = h;
+}
+
+// ---- Summaries: the memories she's written (read only; her history stays as written) ----
+let sums = [], sumsInPrompt = 0;
+async function loadSums() {
+  try { const d = await getJSON("/api/episodes"); sums = d.episodes; sumsInPrompt = d.in_prompt; } catch (_) { sums = []; }
+  if (tab !== "sums") return;
+  $("info-tool").innerHTML = '<input id="s-find" class="find" type="search" placeholder="Search her memories..." autocomplete="off">'
+    + '<span id="s-count" class="count"></span>';
+  $("s-find").oninput = () => showSums($("s-find").value);
+  showSums("");
+}
+function showSums(q) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = sums.filter(e => words.every(w => e.text.toLowerCase().includes(w)));
+  $("s-count").textContent = words.length ? hits.length + " of " + sums.length : sums.length + " memories";
+  const SRC = { rebake: "she wrote this", "zwaif-summary": "from Z-Waif" };
+  $("info-body").innerHTML = (words.length ? "" : '<div class="none">Newest first. The newest ' + sumsInPrompt
+      + " sit in her system prompt; any of them can come to mind when something brings them up.</div>")
+    + (hits.length ? hits.map(e => '<div class="card"><div class="row"><span>' + esc(e.date ? e.when + " · " + e.date : "undated")
+      + '</span><span class="kw">' + esc(SRC[e.source] || e.source || "memory") + "</span>"
+      + (e.in_prompt ? '<span class="tier strong">in her prompt</span>' : "")
+      + (e.version > 1 ? '<span class="kw">revised</span>' : "") + '</div><div class="quote">' + fmt(e.text) + "</div></div>").join("")
+      : '<div class="none">' + (sums.length ? "No memory has all of those words." : "She hasn't written any memories yet.") + "</div>");
+}
+
+// ---- Lorebook: facts that come to mind when their words are mentioned ----
+let lore = null, loreDirty = false, loreFind = "";
+async function loadLore() {
+  if (!lore || !loreDirty) {
+    try { const d = await getJSON("/api/lore"); lore = d.entries.map(x => ({ ...x })); if (d.error) toast(d.error); }
+    catch (_) { lore = lore || []; }
+  }
+  if (tab !== "lore") return;
+  $("info-tool").innerHTML = '<input id="l-find" class="find" type="search" placeholder="Find an entry..." autocomplete="off">'
+    + '<button class="hbtn" id="l-add">+ New</button><button class="hbtn save" id="l-save">Save</button>';
+  $("l-find").value = loreFind;
+  $("l-find").oninput = () => { loreFind = $("l-find").value; showLore(); };
+  $("l-add").onclick = () => { lore.unshift({ name: "", keys: [], text: "" }); loreFind = ""; $("l-find").value = ""; markLore(true); showLore(); $("info-body").scrollTop = 0;
+                               const f = $("info-body").querySelector("input.l-name"); if (f) f.focus(); };
+  $("l-save").onclick = saveLore;
+  markLore(loreDirty); showLore();
+}
+function markLore(d) {
+  loreDirty = d;
+  const b = $("l-save"); if (b) { b.disabled = !d; b.textContent = d ? "Save" : "Saved"; }
+}
+function showLore() {
+  const q = loreFind.toLowerCase().trim();
+  const rows = lore.map((e, i) => [e, i]).filter(([e]) => !q || [e.name, (e.keys || []).join(" "), e.text].join(" ").toLowerCase().includes(q));
+  $("info-body").innerHTML = '<div class="none">When any of an entry’s words is mentioned, its text comes to mind for her (once per stretch of '
+    + "conversation). Words are separated by commas. Saving keeps a copy of the previous version in data\\backups\\lorebook.</div>"
+    + (rows.length ? rows.map(([e, i]) => {
+        const warn = !(e.keys || []).length || !(e.text || "").trim();
+        return '<div class="card lore" data-i="' + i + '">'
+          + '<div class="lrow"><input class="l-name" placeholder="Name" value="' + esc(e.name || "") + '" aria-label="Name">'
+          + '<button class="hbtn del" title="Delete this entry">Delete</button></div>'
+          + '<input class="l-keys" placeholder="Words that bring it up: basement, drywall" value="' + esc((e.keys || []).join(", ")) + '" aria-label="Words">'
+          + '<textarea class="l-text" placeholder="What comes to mind for her" aria-label="Text">' + esc(e.text || "") + "</textarea>"
+          + (warn ? '<div class="lwarn">Needs words and text before it can come to mind.</div>' : "") + "</div>";
+      }).join("") : '<div class="none">' + (lore.length ? "No entry matches." : "No entries yet. Tap + New.") + "</div>");
+  $("info-body").querySelectorAll(".card.lore").forEach(card => {
+    const e = lore[+card.dataset.i];
+    const fit = ta => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; };
+    card.querySelector(".l-name").oninput = ev => { e.name = ev.target.value; markLore(true); };
+    card.querySelector(".l-keys").oninput = ev => { e.keys = ev.target.value.split(",").map(k => k.trim()).filter(Boolean); markLore(true); };
+    const ta = card.querySelector(".l-text"); fit(ta);
+    ta.oninput = ev => { e.text = ev.target.value; fit(ta); markLore(true); };
+    const del = card.querySelector(".del");
+    del.onclick = () => {
+      if (del.dataset.armed) { lore.splice(+card.dataset.i, 1); markLore(true); showLore(); return; }
+      del.dataset.armed = "1"; del.textContent = "Delete?"; del.classList.add("armed");     // a second tap deletes
+      setTimeout(() => { if (del.isConnected) { delete del.dataset.armed; del.textContent = "Delete"; del.classList.remove("armed"); } }, 3000);
+    };
+  });
+}
+async function saveLore() {
+  if (await post("/api/lore", { entries: lore })) { markLore(false); toast("Lorebook saved. She uses it from her next reply."); lore = null; loadLore(); }
+}
+
+// ---- Card: her character card (config\persona.md), sent to her at the top of every conversation ----
+// Edits are kept here while you look at other tabs; saving keeps the old version in data\backups\persona.
+let card = null, cardDirty = false, cardSees = false;
+async function loadCard() {
+  if (!card || !cardDirty) {
+    try { const d = await getJSON("/api/persona"); if (d.error) toast(d.error); card = d; }
+    catch (_) { card = card || { text: "", stamp: "0", user: "", companion: "" }; }
+  }
+  if (tab !== "card") return;
+  $("info-tool").innerHTML = '<button class="hbtn' + (cardSees ? "" : " on") + '" id="c-edit">Write</button>'
+    + '<button class="hbtn' + (cardSees ? " on" : "") + '" id="c-sees" title="The card as she gets it: notes removed, names filled in">Her view</button>'
+    + '<span class="grow" style="flex:1"></span><span class="card-size" id="c-size"></span>'
+    + '<button class="hbtn save" id="c-save">Save</button>'
+    + '<button class="hbtn save" id="c-fresh" title="Save, then a soft reset: she writes a memory of this stretch and starts fresh on the new card">Fresh start</button>';
+  $("c-edit").onclick = () => { cardSees = false; loadCard(); };
+  $("c-sees").onclick = () => { cardSees = true; loadCard(); };
+  $("c-save").onclick = () => saveCard(false);
+  $("c-fresh").onclick = () => saveCard(true);
+  const intro = '<div class="none">Who ' + esc(card.companion || "she") + ' is, sent to her at the top of every conversation. '
+    + "<b>{user}</b> and <b>{companion}</b> become your names from Settings, <b>{pronouns}</b> the pronouns from setup; anything between &lt;!-- and --&gt; is a note for you "
+    + "and is left out. Saved cards take effect at her next fresh start: <b>Fresh start</b> (saves, then a soft reset), a tidy-up, or a restart.</div>";
+  if (cardSees) {
+    $("info-body").innerHTML = intro + '<div id="card-sees"></div>';
+    $("card-sees").textContent = cardSeen(card.text) || "(empty)";
+  } else {
+    $("info-body").innerHTML = intro + '<textarea id="card-text" spellcheck="true" aria-label="Character card"></textarea>';
+    const ta = $("card-text"); ta.value = card.text;
+    ta.oninput = () => { card.text = ta.value; markCard(true); };
+    ta.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); saveCard(false); } };
+  }
+  markCard(cardDirty);
+}
+function cardSeen(t) {
+  return (t || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\n{3,}/g, "\n\n")
+    .split("{user}").join(card.user || "{user}").split("{companion}").join(card.companion || "{companion}")
+    .split("{pronouns}").join(card.pronouns || "{pronouns}").trim();
+}
+function markCard(d) {
+  cardDirty = d;
+  const b = $("c-save"); if (b) { b.disabled = !d; b.textContent = d ? "Save" : "Saved"; }
+  const n = $("c-size");
+  if (n && card) {                                   // roughly 4 characters a token in English
+    const tok = Math.round(cardSeen(card.text).length / 4);
+    n.textContent = "about " + tok.toLocaleString() + " tokens";
+    n.classList.toggle("big", tok > 3000);
+    n.title = tok > 3000 ? "A long card: it's in her context all the time, and a small model follows a short, specific card better." : "";
+  }
+}
+async function saveCard(fresh) {
+  if (!card) return;
+  if (cardDirty) {
+    if (!(await post("/api/persona", { text: card.text, stamp: card.stamp }))) return;
+    cardDirty = false; card = null;
+    toast(fresh ? "Card saved. Starting fresh..." : "Card saved. She uses it from her next fresh start.");
+  }
+  if (fresh && await post("/api/action", { action: "reset" })) toast("She's writing a memory, then starting fresh on her new card.");
+  loadCard();
+}
+addEventListener("beforeunload", e => { if (cardDirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// ---- Settings: her space ----
+async function showSpace() {
+  let d; try { d = await getJSON("/api/backgrounds"); } catch (_) { return; }
+  const box = $("bgs"); if (!box) return;
+  box.innerHTML = '<button class="bg' + (d.current ? "" : " on") + '" data-n=""><span>None</span></button>'
+    + d.files.map(n => '<button class="bg' + (n === d.current ? " on" : "") + '" data-n="' + esc(n) + '" style="background-image:url(\''
+      + bgUrl(n) + '\')"><span>' + esc(n.replace(/\.[^.]+$/, "")) + '</span>'
+      + '<span class="hbtn x" role="button" title="Remove this picture">\u2715</span></button>').join("");
+  box.querySelectorAll(".bg").forEach(b => b.onclick = async ev => {
+    const x = ev.target.closest(".x");
+    if (x) {
+      ev.stopPropagation();
+      if (!x.dataset.armed) { x.dataset.armed = "1"; x.classList.add("armed"); x.textContent = "remove?"; return; }
+      if (await post("/api/background", { action: "delete", name: b.dataset.n })) { toast("Removed."); showSpace(); }
+      return;
+    }
+    if (await post("/api/background", { action: "use", name: b.dataset.n })) {
+      box.querySelectorAll(".bg").forEach(o => o.classList.toggle("on", o === b));
+    }
+  });
+}
+
+function slider(key, label, min, max, step, value, unit) {
+  return '<label class="lab-row" style="padding:.35em 0 0"><span>' + label + '</span><input type="range" data-k="' + key + '" data-u="' + unit
+    + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '"><b>' + value + unit + "</b></label>";
+}
+const LIGHT_TILES = [
+  ["studio", "Studio", "radial-gradient(circle at 35% 30%, #fff 0, #cfc8dc 35%, #4b2a78 100%)"],
+  ["soft", "Soft", "radial-gradient(circle at 50% 30%, #fffaf3 0, #e9e1ee 50%, #9d93ad 100%)"],
+  ["warm", "Sunset", "radial-gradient(circle at 75% 45%, #ffd19a 0, #ff8a4d 40%, #6a2a3d 100%)"],
+  ["night", "Night", "radial-gradient(circle at 30% 25%, #b8cbff 0, #4c5a8f 45%, #121833 100%)"],
+  ["neon", "Neon", "linear-gradient(90deg, #ff4fd8 0, #4a1a6a 50%, #3df2ff 100%)"],
+  ["dramatic", "Dramatic", "radial-gradient(circle at 85% 35%, #fff 0, #777 25%, #0a0a0a 70%)"],
+  ["space", "Match her space", "conic-gradient(from 200deg, #6a3dff, #ff6aa0, #ffd36a, #3dd1ff, #6a3dff)"],
+];
+// ---- Motions tab ----
+let thumbsMaking = false;
+async function loadMotions() {
+  const d = await refreshMotions();
+  if (tab !== "motions") return;
+  placeLab();
+  const thumb = f => window.__motionThumbUrl ? window.__motionThumbUrl(f) : keyed("/motions/thumb") + "&f=" + encodeURIComponent(f) + "&t=" + Date.now();
+  const cards = !d.files.length
+    ? '<div class="none">No motions yet. Put .vrma or .vmd files in config\\motions (or upload them here): VRoid\'s free pack on BOOTH, '
+      + "other BOOTH motions, MMD motions (.vmd), bvh2vrma, or Blender's VRM add-on.</div>"
+    : '<div class="moves">' + d.files.map(f => '<div class="move' + (f.on ? "" : " off") + '" data-f="' + esc(f.file) + '">'
+        + '<button class="mv-play" title="Play it on her" style="' + (f.thumb ? "background-image:url('" + thumb(f.file) + "')" : "") + '">'
+        + (f.thumb ? "" : '<span class="mv-wait">making a picture...</span>') + '<span class="mv-go">\u25B6</span></button>'
+        + '<div class="mv-row"><input class="mv-name" value="' + esc(f.name) + '" maxlength="24" title="What she calls it: [' + esc(d.tag) + ': ' + esc(f.name) + ']">'
+        + '<button class="hbtn mv-on' + (f.on ? " on" : "") + '" title="Can she use it">' + (f.on ? "on" : "off") + "</button></div>"
+        + '<input class="mv-note" value="' + esc(f.note || "") + '" maxlength="120" placeholder="what it looks like (for her)">'
+        + '<div class="mv-foot"><span>' + esc(f.file) + '</span><button class="hbtn x mv-del" title="Delete (tap twice)">\u2715</button></div></div>').join("")
+      + "</div>";
+  const idleF = d.files.find(f => f.file === d.idle);
+  const idleSec = sec("Her idle", '<div class="lab-bar mv-idles"><button class="hbtn' + (idleF ? "" : " on") + '" data-idle="">Built-in</button>'
+      + d.files.map(f => '<button class="hbtn' + (f.file === d.idle ? " on" : "") + '" data-idle="' + esc(f.file) + '">' + esc(f.name) + "</button>").join("") + "</div>"
+      + (idleF ? '<div class="lab-bar" style="margin:.45em 0 0"><button class="hbtn' + (d.tidy !== false ? " on" : "") + '" id="mv-tidy">'
+          + (d.tidy !== false ? "Fitted to her" : "Played as is") + '</button><span class="none" style="margin:0">stands her up if the loop leans her far back, and keeps her arms out of her body and skirt</span></div>'
+          + '<label class="mv-loop">Smooth the loop <input type="range" id="mv-loop" min="0" max="3" step="0.1" value="' + idleF.loop
+          + '"><b id="mv-loop-v">' + (+idleF.loop).toFixed(1) + ' s</b></label>'
+          + '<div class="none">The last part of the loop blends into its start, so a loop that doesn\'t quite meet itself flows round '
+          + "without a jump. 0 = as it is. Her tag motions play over it and hand back to it.</div>"
+        : '<div class="none">Breathing, a slow sway, arms down. Pick one of her motions to loop instead (an idle loop works best).</div>'));
+  $("info-body").innerHTML = idleSec + sec("Her motions", '<div class="lab-bar" style="margin-bottom:.5em"><button class="hbtn act" id="mv-up">Upload motions</button>'
+      + '<button class="hbtn' + (d.enabled ? " on" : "") + '" id="mv-all">' + (d.enabled ? "She can use them" : "Motions off") + "</button></div>"
+      + '<input type="file" id="mv-file" accept=".vrma,.vmd" multiple hidden>' + cards
+      + '<div class="none" style="margin-top:.5em">Tap a picture to play it on her. She uses one by writing [' + esc(d.tag)
+      + ': name]; switch one off and she won\'t be told about it. Changes join her prompt at her next tidy-up or /reload.</div>')
+    + sec("How she's told", '<div class="lab-bar"><label class="none" style="margin:0">Tag word</label><input id="mv-tag" value="' + esc(d.tag)
+      + '" maxlength="16" style="flex:0 1 8em"></div><textarea id="mv-how" rows="3" class="mv-how">' + esc(d.how) + "</textarea>"
+      + '<div class="lab-bar" style="margin-top:.35em"><button class="hbtn act" id="mv-how-save">Save</button><button class="hbtn" id="mv-how-reset">Back to the usual</button></div>'
+      + '<div class="none" style="margin-top:.3em">This short note, then the list of her motions that are on, goes in her prompt while motions are on. '
+      + "{tag} becomes the tag word.</div>");
+  const set = async (f, patch) => { const ok = await post("/api/motions", { action: "set", file: f, ...patch }); await refreshMotions(); return ok; };
+  $("info-body").querySelectorAll(".move").forEach(card => {
+    const f = card.dataset.f;
+    card.querySelector(".mv-play").onclick = () => playMotion(f, true);
+    const nm = card.querySelector(".mv-name");
+    nm.onchange = async () => { if (!(await set(f, { name: nm.value }))) nm.value = (motions.files.find(x => x.file === f) || {}).name || nm.value; else toast("She calls it " + nm.value.trim().toLowerCase() + " now."); };
+    const nt = card.querySelector(".mv-note");
+    nt.onchange = () => set(f, { note: nt.value });
+    const on = card.querySelector(".mv-on");
+    on.onclick = async () => { const v = !on.classList.contains("on"); if (await set(f, { on: v })) { on.classList.toggle("on", v); on.textContent = v ? "on" : "off"; card.classList.toggle("off", !v); } };
+    const del = card.querySelector(".mv-del");
+    del.onclick = async () => {
+      if (!del.classList.contains("armed")) { del.classList.add("armed"); setTimeout(() => del.classList.remove("armed"), 2500); return; }
+      if (await post("/api/motions", { action: "delete", file: f })) { toast("Deleted " + f + "."); loadMotions(); }
+    };
+  });
+  $("info-body").querySelectorAll("[data-idle]").forEach(b => b.onclick = async () => {
+    if (await post("/api/motions", { action: "idle", file: b.dataset.idle })) { await loadMotions(); applyIdle(); }
+  });
+  if ($("mv-tidy")) $("mv-tidy").onclick = async () => { if (await post("/api/motions", { action: "tidy", on: d.tidy === false })) { await loadMotions(); applyIdle(); } };
+  if ($("mv-loop")) {
+    $("mv-loop").oninput = e => { $("mv-loop-v").textContent = (+e.target.value).toFixed(1) + " s"; };
+    $("mv-loop").onchange = async e => { if (await set(d.idle, { loop: +e.target.value })) applyIdle(); };
+  }
+  $("mv-all").onclick = async () => { if (await post("/api/motions", { action: "all", enabled: !d.enabled })) loadMotions(); };
+  $("mv-up").onclick = () => $("mv-file").click();
+  $("mv-file").onchange = async () => {
+    for (const file of $("mv-file").files) {
+      if (file.size > 30 * 1024 * 1024) { toast(file.name + " is bigger than 30 MB."); continue; }
+      const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.readAsDataURL(file); });
+      if (await post("/api/motions", { action: "upload", name: file.name, data })) toast("Added " + file.name + ".");
+    }
+    $("mv-file").value = ""; loadMotions();
+  };
+  $("mv-tag").onchange = async e => { if (await post("/api/motions", { action: "tag", tag: e.target.value })) { await refreshMotions(); toast("Her motion tags: [" + e.target.value.trim().toLowerCase() + ": name]."); } };
+  $("mv-how-save").onclick = async () => { if (await post("/api/motions", { action: "how", how: $("mv-how").value })) toast("Saved: it joins her prompt at her next tidy-up or /reload."); };
+  $("mv-how-reset").onclick = async () => { $("mv-how").value = d.default_how; if (await post("/api/motions", { action: "how", how: d.default_how })) toast("Back to the usual note."); };
+  makeThumbs(d);
+}
+async function makeThumbs(d) {
+  // pictures for motions that don't have one yet: her, part-way through each, saved for next time
+  if (thumbsMaking || !body || !body.thumbnail) return;
+  const todo = d.files.filter(f => !f.thumb);
+  if (!todo.length) return;
+  thumbsMaking = true;
+  try {
+    for (const f of todo) {
+      let data;
+      try { data = await body.thumbnail(motionUrl(f.file), { vmd: isVmd(f.file) }); } catch (e) { continue; }
+      await post("/api/motions", { action: "thumb", file: f.file, data: data.split(",")[1] });
+      const btn = document.querySelector('.move[data-f="' + CSS.escape(f.file) + '"] .mv-play');
+      if (btn) { btn.style.backgroundImage = "url('" + data + "')"; const w = btn.querySelector(".mv-wait"); if (w) w.remove(); }
+    }
+  } finally { body && body.dropThumbs && body.dropThumbs(); thumbsMaking = false; }
+}
+
+// ---- Closet: her outfits (each .vrm in config\\body) and her space (the picture behind her) ----
+async function loadCloset() {
+  let d;
+  try { d = await getJSON("/api/outfits"); } catch (_) { return; }
+  if (tab !== "closet") return;
+  const thumb = n => window.__thumbUrl ? window.__thumbUrl(n) : keyed("/body/thumb") + "&m=" + encodeURIComponent(n);
+  const fits = !d.files.length
+    ? '<div class="none">No outfits yet: export her from VRoid Studio as a .vrm into config\\body. Each .vrm is one outfit, '
+      + "listed by its file name.</div>"
+    : '<div class="fits" id="fits">' + d.files.map(f => '<button class="fit' + (f.name === d.current ? " on" : "") + '" data-m="' + esc(f.name)
+        + '" style="background-image:url(\'' + thumb(f.name) + '\')"><span class="ini">' + esc(f.label.slice(0, 1)) + "</span>"
+        + (f.name === d.current ? '<span class="wearing">wearing</span>' : "") + '<span class="lbl">' + esc(f.label) + "</span></button>").join("")
+      + "</div>" + (d.body_on ? "" : '<div class="none" style="margin-top:.4em">Her body is set to Pulse only (Settings), so an outfit shows once that\'s switched back.</div>');
+  placeLab();                                      // (the panel moves aside, so you see her change)
+  $("info-body").innerHTML = sec("Her outfits", fits
+      + '<div class="none" style="margin-top:.5em">Tap one and she changes straight away. Each is a .vrm in config\\body; '
+      + "the picture is the one VRoid saved with it. Her faces from the Face tab work in all of them.</div>")
+    + sec("Her lighting", '<div class="lights" id="lights">' + LIGHT_TILES.map(([v, label, look]) =>
+        '<button class="light' + (v === herLight.preset ? " on" : "") + '" data-l="' + v + '" style="background:' + look + '"><span>' + label + "</span></button>").join("")
+      + '</div><label class="lab-row" style="padding:.5em 0 0"><span>Brightness</span><input type="range" id="light-level" min="40" max="160" step="5" value="'
+      + herLight.level + '"><b id="light-level-v">' + herLight.level + "%</b></label>"
+      + '<div class="none" style="margin-top:.3em">How she\'s lit. "Match her space" takes its colours from her background.</div>')
+    + sec("How she's drawn", '<div class="lab-bar" id="detail">' + [["1", "Standard"], ["1.5", "Fine"], ["2", "Sharp"]].map(([v, l]) =>
+        '<button class="hbtn' + (v === look.detail ? " on" : "") + '" data-d="' + v + '">' + l + "</button>").join("") + "</div>"
+      + slider("soften", "Soften edges", 0, 10, 1, look.soften, "")
+      + slider("lens", "Lens (lower = flatter, like VRoid)", 1, 40, 1, look.lens || 15, "°")
+      + slider("brows", "Eyebrows over her hair (0 = off)", 0, 8, 1, look.brows ?? 4, "cm")
+      + slider("outlines", "Outlines", 0, 4, 0.25, look.outlines ?? 2, "×")
+      + slider("hair_outlines", "Hair outlines", 0, 4, 0.25, look.hair_outlines ?? 1.25, "×")
+      + slider("eye_reach", "Eye reach (how directly she looks at you)", 1, 5, 0.1, look.eye_reach ?? 2, "×")
+      + '<div class="lab-bar" id="shadowsbar">' + [["on", "Shadows on"], ["off", "Shadows off"]].map(([v, l]) =>
+          '<button class="hbtn' + (v === (look.shadows || "on") ? " on" : "") + '" data-s="' + v + '">' + l + "</button>").join("") + "</div>"
+      + slider("shadow_strength", "Shadow strength", 0, 100, 5, look.shadow_strength ?? 70, "%")
+      + slider("shadow_soft", "Shadow softness", 1, 12, 1, look.shadow_soft ?? 7, "")
+      + slider("light_side", "Light from the side", -90, 90, 5, look.light_side ?? 0, "°")
+      + slider("light_height", "Light from above", 0, 85, 5, look.light_height ?? 50, "°")
+      + slider("contour", "Face contour (a rosy shade where her face turns away)", 0, 100, 5, look.contour ?? 45, "%")
+      + slider("contour_width", "Contour width", 0, 10, 1, look.contour_width ?? 5, "")
+      + slider("shading", "Toon shading", 0, 100, 5, look.shading ?? 100, "%")
+      + '<div class="lab-bar" id="eyesbar">' + [["on", "Eyes through hair: on"], ["off", "Off"]].map(([v, l]) =>
+          '<button class="hbtn' + (v === ((look.eyes_through || "on") === "off" ? "off" : "on") ? " on" : "") + '" data-e="' + v + '">' + l + "</button>").join("") + "</div>"
+      + slider("eyes_through_pct", "Eyes through hair", 0, 100, 5, look.eyes_through_pct ?? 50, "%")
+      + '<div class="lab-bar" id="armsbar">' + [["through", "Long hair falls past her arms"], ["drape", "Drapes over them"]].map(([v, l]) =>
+          '<button class="hbtn' + (v === (look.long_hair_arms === "drape" ? "drape" : "through") ? " on" : "") + '" data-a="' + v + '">' + l + "</button>").join("") + "</div>"
+      + '<div class="lab-bar" id="hairbar">' + [["on", "Hair stays off her"], ["off", "Model's own hair physics"]].map(([v, l]) =>
+          '<button class="hbtn' + (v === ((look.hair_guard || "on") === "off" ? "off" : "on") ? " on" : "") + '" data-h="' + v + '">' + l + "</button>").join("") + "</div>"
+      + '<div class="lab-bar" id="nosebar">' + [["uma", "Uma line"], ["dot", "Dot"], ["side", "Side shadow"], ["none", "No nose"], ["original", "Model's own"]].map(([v, l]) =>
+          '<button class="hbtn' + (v === (look.nose || "original") ? " on" : "") + '" data-n="' + v + '">' + l + "</button>").join("") + "</div>"
+      + slider("nose_strength", "Nose strength", 0, 150, 5, look.nose_strength ?? 100, "%")
+      + slider("nose_size", "Nose size", 50, 200, 5, look.nose_size ?? 100, "%")
+      + slider("nose_y", "Nose up / down", -10, 10, 1, look.nose_y ?? 0, "")
+      + '<div class="lab-bar" id="rimbar">' + [["on", "Rim light on"], ["off", "Rim light off"]].map(([v, l]) =>
+          '<button class="hbtn' + (v === (look.rim || "on") ? " on" : "") + '" data-r="' + v + '">' + l + "</button>").join("") + "</div>"
+      + '<div class="lab-bar" id="rimcolor">' + Object.entries(RIM_COLORS).map(([v, c]) =>
+          '<button class="hbtn' + (v === (look.rim_color || "lilac") ? " on" : "") + '" data-c="' + v + '"><span style="display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:.35em;vertical-align:-.05em;background:' + c + '"></span>' + v[0].toUpperCase() + v.slice(1) + "</button>").join("") + "</div>"
+      + slider("rim_strength", "Rim light strength", 0, 150, 5, look.rim_strength ?? 50, "%")
+      + slider("rim_width", "Rim light width", 1, 10, 1, look.rim_width ?? 5, "")
+      + '<div class="lab-bar" id="headfollow">' + [["on", "Head and eyes follow you"], ["off", "Only her eyes follow"]].map(([v, l]) =>
+          '<button class="hbtn' + (v === (look.head_follow || "on") ? " on" : "") + '" data-h="' + v + '">' + l + "</button>").join("") + "</div>"
+      + '<div class="none" style="margin-top:.3em">Detail draws her at a higher resolution and scales it down, which smooths thin '
+      + "lines like her mouth (Sharp asks more of the graphics chip). Soften adds a slight blur over her.</div>")
+    + sec("Her space", '<div class="lab-bar" style="margin-bottom:.5em"><button class="hbtn act" id="bg-up">Upload a picture</button></div>'
+      + '<input type="file" id="bg-file" accept="image/*" multiple hidden><div class="bgs" id="bgs"></div>'
+      + slider("bg_brightness", "Brightness", 30, 130, 5, bgfx.brightness, "%") + slider("bg_contrast", "Contrast", 40, 150, 5, bgfx.contrast, "%")
+      + slider("bg_saturation", "Colour", 0, 160, 5, bgfx.saturation, "%") + slider("bg_blur", "Blur", 0, 16, 1, bgfx.blur, "px")
+      + '<div class="none" style="margin-top:.3em">These change only the picture behind her, so it sits back softly behind her.</div>'
+      + '<div class="none" style="margin-top:.5em">The picture behind her. Kept in config\\backgrounds (you can drop them there too). '
+      + "Tap one to use it; \u2715 removes it (tap twice).</div>");
+  // a model without a saved picture keeps its first letter
+  $("info-body").querySelectorAll(".fit").forEach(b => {
+    const im = new Image();
+    im.onload = () => { const i = b.querySelector(".ini"); if (i) i.remove(); };
+    im.onerror = () => { b.style.backgroundImage = ""; };
+    im.src = thumb(b.dataset.m);
+    b.onclick = async () => {
+      if (b.classList.contains("on") && body) return;      // (wearing it and showing; not showing: tap loads it again)
+      if (await post("/api/settings", { key: "display.body_model", value: b.dataset.m })) {
+        $("info-body").querySelectorAll(".fit").forEach(o => {
+          o.classList.toggle("on", o === b);
+          const w = o.querySelector(".wearing"); if (w) w.remove();
+        });
+        b.insertAdjacentHTML("afterbegin", '<span class="wearing">wearing</span>');
+        toast("Changing into " + b.querySelector(".lbl").textContent + "...");
+        changeOutfit();
+      }
+    };
+  });
+  $("shadowsbar").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    look.shadows = b.dataset.s; applyLook();
+    $("shadowsbar").querySelectorAll("button").forEach(o => o.classList.toggle("on", o === b));
+    await post("/api/settings", { key: "display.shadows", value: b.dataset.s });
+  });
+  $("eyesbar").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    look.eyes_through = b.dataset.e; applyLook();
+    $("eyesbar").querySelectorAll("button").forEach(o => o.classList.toggle("on", o === b));
+    await post("/api/settings", { key: "display.eyes_through", value: b.dataset.e });
+  });
+  $("armsbar").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    look.long_hair_arms = b.dataset.a; applyLook();
+    $("armsbar").querySelectorAll("button").forEach(o => o.classList.toggle("on", o === b));
+    await post("/api/settings", { key: "display.long_hair_arms", value: b.dataset.a });
+  });
+  $("hairbar").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    look.hair_guard = b.dataset.h; applyLook();
+    $("hairbar").querySelectorAll("button").forEach(o => o.classList.toggle("on", o === b));
+    await post("/api/settings", { key: "display.hair_guard", value: b.dataset.h });
+  });
+  $("nosebar").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    look.nose = b.dataset.n; applyLook();
+    $("nosebar").querySelectorAll("button").forEach(o => o.classList.toggle("on", o === b));
+    await post("/api/settings", { key: "display.nose", value: b.dataset.n });
+  });
+  $("rimbar").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    look.rim = b.dataset.r; applyLook();
+    $("rimbar").querySelectorAll("button").forEach(o => o.classList.toggle("on", o === b));
+    await post("/api/settings", { key: "display.rim", value: b.dataset.r });
+  });
+  $("rimcolor").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    look.rim_color = b.dataset.c; applyLook();
+    $("rimcolor").querySelectorAll("button").forEach(o => o.classList.toggle("on", o === b));
+    await post("/api/settings", { key: "display.rim_color", value: b.dataset.c });
+  });
+  $("headfollow").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    look.head_follow = b.dataset.h; applyLook();
+    $("headfollow").querySelectorAll("button").forEach(o => o.classList.toggle("on", o === b));
+    await post("/api/settings", { key: "display.head_follow", value: b.dataset.h });
+  });
+  $("detail").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    look.detail = b.dataset.d; applyLook();
+    $("detail").querySelectorAll("button").forEach(o => o.classList.toggle("on", o === b));
+    await post("/api/settings", { key: "display.detail", value: b.dataset.d });
+  });
+  $("info-body").querySelectorAll("input[data-k]").forEach(r => {
+    const k = r.dataset.k;
+    r.oninput = () => {
+      r.nextElementSibling.textContent = r.value + (r.dataset.u || "");
+      if (k === "soften") { look.soften = +r.value; applyLook(); }
+      else if (k === "lens") { look.lens = +r.value; applyLook(); }
+      else if (k === "brows") { look.brows = +r.value; applyLook(); }
+      else if (k === "outlines") { look.outlines = +r.value; applyLook(); }
+      else if (k === "hair_outlines") { look.hair_outlines = +r.value; applyLook(); }
+      else if (k === "eye_reach") { look.eye_reach = +r.value; applyLook(); }
+      else if (["shadow_strength", "shadow_soft", "light_side", "light_height", "contour", "contour_width", "shading", "eyes_through_pct", "nose_strength", "nose_size", "nose_y", "rim_strength", "rim_width"].includes(k)) { look[k] = +r.value; applyLook(); }
+      else { bgfx[k.slice(3)] = +r.value; applyBgfx(); }
+    };
+    r.onchange = () => post("/api/settings", { key: "display." + k, value: +r.value });
+  });
+  $("info-body").querySelectorAll(".light").forEach(b => b.onclick = async () => {
+    herLight.preset = b.dataset.l; applyLight();
+    $("info-body").querySelectorAll(".light").forEach(o => o.classList.toggle("on", o === b));
+    await post("/api/settings", { key: "display.light", value: b.dataset.l });
+  });
+  $("light-level").oninput = e => { herLight.level = +e.target.value; $("light-level-v").textContent = e.target.value + "%"; applyLight(); };
+  $("light-level").onchange = e => post("/api/settings", { key: "display.light_level", value: +e.target.value });
+  showSpace();
+  $("bg-up").onclick = () => $("bg-file").click();
+  $("bg-file").onchange = async () => {
+    for (const f of $("bg-file").files) {
+      if (f.size > 25 * 1024 * 1024) { toast(f.name + " is bigger than 25 MB."); continue; }
+      const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.readAsDataURL(f); });
+      if (await post("/api/background", { action: "upload", name: f.name, data })) toast("Added " + f.name + ".");
+    }
+    $("bg-file").value = ""; showSpace();
+  };
+}
+
+// ---- Settings ----
+async function loadSettings() {
+  let d;
+  try { d = await getJSON("/api/settings"); } catch (_) { return; }
+  if (tab !== "set") return;
+  const actions = '<div class="card set"><div class="srow"><label>Soft reset</label></div>'
+      + '<div class="none">She writes a memory of this stretch of conversation, then starts fresh without re-reading '
+      + "it. Good when she's stuck in a loop or copying her own long replies. (The same as /reset.)</div>"
+      + '<div class="seg"><button class="hbtn act" id="a-reset">Reset now</button></div></div>';
+  $("info-body").innerHTML = actions + d.settings.map(s => s.kind === "text"
+      ? '<div class="card set text" data-key="' + esc(s.key) + '"><div class="srow"><label for="t-' + esc(s.key) + '">' + esc(s.label) + "</label></div>"
+        + '<input class="stext" id="t-' + esc(s.key) + '" maxlength="' + (s.max_len || 40) + '" value="' + esc(s.value || "") + '">'
+        + '<div class="none">' + esc(s.help) + "</div></div>"
+      : s.kind === "choice"
+      ? '<div class="card set choice" data-key="' + esc(s.key) + '"><div class="srow"><label>' + esc(s.label) + "</label></div>"
+        + '<div class="seg">' + s.options.map(([v, label]) => '<button class="hbtn' + (v === s.value ? " on" : "") + '" data-v="' + esc(v) + '">'
+          + esc(label) + "</button>").join("") + "</div>"
+        + '<div class="none">' + esc(s.help) + "</div></div>"
+      : '<div class="card set" data-key="' + esc(s.key) + '">'
+      + '<div class="srow"><label for="r-' + esc(s.key) + '">' + esc(s.label) + '</label><span class="val"><b>' + s.value + "</b> " + esc(s.unit) + "</span></div>"
+      + '<input type="range" id="r-' + esc(s.key) + '" min="' + s.min + '" max="' + s.max + '" step="' + s.step + '" value="' + s.value + '">'
+      + '<div class="none">' + esc(s.help) + " (" + s.min + "\u2013" + s.max + ")</div></div>").join("")
+    + '<div class="none">Saved to config.json as soon as you change them, and used from her next reply.</div>';
+  const reset = $("a-reset");
+  reset.onclick = async () => {
+    if (!reset.dataset.armed) {                      // a second tap does it, so a stray touch can't
+      reset.dataset.armed = "1"; reset.textContent = "Tap again to reset"; reset.classList.add("armed");
+      setTimeout(() => { delete reset.dataset.armed; reset.textContent = "Reset now"; reset.classList.remove("armed"); }, 3500);
+      return;
+    }
+    delete reset.dataset.armed; reset.textContent = "Reset now"; reset.classList.remove("armed");
+    if (await post("/api/action", { action: "reset" })) toast("Resetting: she's writing her memory of this stretch...");
+  };
+  $("info-body").querySelectorAll(".card.set.choice").forEach(card => {
+    card.querySelectorAll("button[data-v]").forEach(b => b.onclick = async () => {
+      if (await post("/api/settings", { key: card.dataset.key, value: b.dataset.v })) {
+        card.querySelectorAll("button[data-v]").forEach(x => x.classList.toggle("on", x === b));
+        toast(card.dataset.key === "brain" ? "Saved. She'll use it the next time Z-Arc starts (if it says 'not installed yet', run install.bat first)." : "Saved.");
+        if (card.dataset.key === "display.body") setTimeout(() => location.reload(), 500);
+        if (card.dataset.key === "display.body_model") changeOutfit();
+      }
+    });
+  });
+  $("info-body").querySelectorAll(".card.set.text").forEach(card => {
+    const t = card.querySelector("input"); let was = t.value;
+    const save = async () => {
+      if (t.value.trim() === was.trim()) return;
+      if (await post("/api/settings", { key: card.dataset.key, value: t.value })) {
+        was = t.value; toast("Saved.");
+        if (card.dataset.key === "user_name") loadSettings();          // "You (name)" follows
+      } else t.value = was;
+    };
+    t.addEventListener("change", save);
+    t.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); t.blur(); } });
+  });
+  $("info-body").querySelectorAll(".card.set:not(.choice):not(.text)[data-key]").forEach(card => {
+    const r = card.querySelector("input"), val = card.querySelector(".val b");
+    r.oninput = () => val.textContent = r.value;
+    r.onchange = async () => {
+      if (await post("/api/settings", { key: card.dataset.key, value: +r.value })) {
+        toast("Saved.");
+        if (card.dataset.key === "display.face_font_px") { BASE_FONT = +r.value; layout(); }
+      }
+    };
+  });
+}
+
+// ---------------- camera preview: line it up, then show her ----------------
+let camMode = "private", shownBg = null;
+const bgUrl = n => window.__bgUrl ? window.__bgUrl(n) : keyed("/bg/" + encodeURIComponent(n));
+function openPreview() {
+  if (camMode === "private") {
+    toast("The camera is private. Switch it to Manual or Auto first (Camera button or D-pad up)."); return;
+  }
+  document.body.classList.add("campv"); $("b-cam").classList.add("on");
+  $("campv-msg").textContent = "";
+  cam.denied = false; cam.retryAt = 0;                         // you asked to see it: try the camera again
+  camSync().then(previewSource);
+  previewSource();
+}
+function previewSource() {
+  // Her interface holding the camera: its own live video. Otherwise Z-Arc's reader, as a picture stream.
+  if (!document.body.classList.contains("campv")) return;
+  const live = !!(cam.stream && cam.track && cam.track.readyState === "live");
+  document.body.classList.toggle("campv-live", live);
+  if (live) { $("campv-img").removeAttribute("src"); return; }
+  if (cam.holding || cam.starting || camWanted()) return;      // this page is getting it going
+  if (!$("campv-img").getAttribute("src"))
+    $("campv-img").src = window.__previewUrl ? window.__previewUrl() : keyed("/camera.mjpg") + "&t=" + Date.now();
+}
+function closePreview(msg) {
+  document.body.classList.remove("campv", "campv-live"); $("b-cam").classList.remove("on");
+  $("campv-img").removeAttribute("src");                       // stops the stream (and the camera can rest)
+  camSync();
+  if (msg) toast(msg);
+}
+$("b-cam").onclick = () => document.body.classList.contains("campv") ? closePreview() : openPreview();
+$("campv-close").onclick = () => closePreview();
+$("campv-img").onerror = () => { $("campv-msg").textContent = "No picture from the camera. Is it plugged in? (/camera test says more.)"; };
+$("campv-show").onclick = async () => {
+  if (await post("/api/camera", { action: "show" })) { $("shown-pic").removeAttribute("src"); toast("Got it: she'll see this with your next message."); }
+};
+$("shown-x").onclick = () => post("/api/camera", { action: "discard" });
+
+// ---------------- the + in the chat box: a picture from the camera, the clipboard or a file ----------------
+// The page makes it a JPEG (longest side 1024) and hands it over; Z-Arc keeps it in memory only, for your next message.
+const ATTACH_SIDE = 1024;
+function attachMenu(open) {
+  const m = $("attach-menu"), b = $("attach");
+  if (open === undefined) open = !m.classList.contains("open");
+  m.classList.toggle("open", open); b.classList.toggle("on", open); b.setAttribute("aria-expanded", open);
+  if (!open) return;
+  const r = b.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+  m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + "px";
+  m.querySelector("button").focus();
+}
+async function attachBlob(blob) {
+  if (!blob || !/^image\//.test(blob.type || "image/")) { toast("That isn't a picture."); return; }
+  let img;
+  try { img = await createImageBitmap(blob); } catch (e) { toast("That picture couldn't be read."); return; }
+  const k = Math.min(1, ATTACH_SIDE / Math.max(img.width, img.height));
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
+  const g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);         // see-through parts (screenshots, PNGs) on white
+  g.drawImage(img, 0, 0, cv.width, cv.height); if (img.close) img.close();
+  const url = cv.toDataURL("image/jpeg", 0.88);
+  if (await post("/api/camera", { action: "attach", jpeg: url.slice(url.indexOf(",") + 1) })) {
+    $("shown-pic").src = url;
+    toast("Got it: she'll see this with your next message.");
+    $("text").focus();
+  }
+}
+async function attachClipboard() {
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find(t => t.startsWith("image/"));
+      if (type) return attachBlob(await item.getType(type));
+    }
+    toast("There's no picture on the clipboard.");
+  } catch (e) {
+    toast("The clipboard wasn't readable here: click the chat box and press Ctrl+V instead.");
+  }
+}
+$("attach").onclick = e => { e.stopPropagation(); attachMenu(); };
+$("attach-menu").addEventListener("click", e => {
+  const b = e.target.closest("[data-pick]"); if (!b) return;
+  attachMenu(false);
+  if (b.dataset.pick === "camera") { if (!document.body.classList.contains("campv")) openPreview(); }
+  else if (b.dataset.pick === "clipboard") attachClipboard();
+  else { $("attach-file").value = ""; $("attach-file").click(); }
+});
+$("attach-file").onchange = () => { const f = $("attach-file").files[0]; if (f) attachBlob(f); };
+document.addEventListener("click", e => { if (!e.target.closest("#attach-menu")) attachMenu(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("attach-menu").classList.contains("open")) { attachMenu(false); $("attach").focus(); } });
+$("text").addEventListener("paste", e => {                       // Ctrl+V a picture straight into the chat box
+  const f = [...(e.clipboardData && e.clipboardData.files || [])].find(f => f.type.startsWith("image/"));
+  if (f) { e.preventDefault(); attachBlob(f); }
+});
+$("campv-re").onclick = async () => {
+  if (cam.holding || cam.stream) {                             // this page has it: start it afresh here
+    $("campv-msg").textContent = "Reconnecting the camera...";
+    camStop(true); cam.denied = false; cam.retryAt = 0; cam.fails = 0;
+    await new Promise(r => setTimeout(r, 400));
+    await camSync(); previewSource();
+    $("campv-msg").textContent = cam.stream ? "" : cam.problem;
+    if (cam.stream) toast("Camera reconnected.");
+    return;
+  }
+  $("campv-msg").textContent = "Reconnecting the camera...";
+  if (await post("/api/camera", { action: "reconnect" })) {
+    $("campv-msg").textContent = "";
+    $("campv-img").src = window.__previewUrl ? window.__previewUrl() : keyed("/camera.mjpg") + "&t=" + Date.now();
+    toast("Camera reconnected.");
+  } else $("campv-msg").textContent = "";
+};
+// ---------------- her camera, held by this page (camera.source "interface") ----------------
+// The way the Windows Camera app does it: the browser opens the camera and the graphics chip decodes it,
+// so the preview is smooth and the camera stays awake. When she needs a picture, Z-Arc asks this page and
+// it sends a still from the live video (in memory only; nothing is saved). Minimised for a while, closed,
+// or unable to get the camera, the page lets go and Z-Arc's own reader takes over.
+const PAGE_ID = Math.random().toString(36).slice(2, 12);
+const cam = { cfg: null, stream: null, track: null, holding: false, starting: null, startedAt: 0, problem: "",
+              denied: false, retryAt: 0, fails: 0, hiddenSince: 0 };
+async function quiet(path, body) {                             // like post(), without toasts
+  try {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Zarc-Token": TOKEN }, body: JSON.stringify(body) });
+    if (r.status === 403) { location.reload(); return false; }
+    return (await r.json()).ok;
+  } catch (_) { return false; }
+}
+function camWanted() {
+  const c = cam.cfg;
+  if (!c || c.source !== "interface" || camMode === "private" || cam.denied) return false;
+  if (document.hidden && cam.hiddenSince && Date.now() - cam.hiddenSince > 20000) return false;
+  if (Date.now() < cam.retryAt) return false;
+  return c.awake || camMode === "auto" || document.body.classList.contains("campv");
+}
+function camStop(release, problem) {
+  if (cam.stream) cam.stream.getTracks().forEach(t => t.stop());
+  cam.stream = null; cam.track = null; $("campv-vid").srcObject = null;
+  const was = cam.holding; cam.holding = false;
+  if (release && was) quiet("/api/camera", { action: "release", id: PAGE_ID, problem: problem || "" });
+  previewSource();
+}
+let camSyncing = null, camAgain = false;
+function camSync() {
+  if (camSyncing) { camAgain = true; return camSyncing; }      // something changed meanwhile: look again after
+  camSyncing = (async () => {
+    await null;                                                // (so this is marked as running before it finishes)
+    try {
+      const want = camWanted();
+      if (want && !cam.holding) await camStart();
+      else if (!want && cam.holding) camStop(true);
+      else if (cam.holding && !(await quiet("/api/camera", { action: "alive", id: PAGE_ID, problem: cam.stream ? "" : cam.problem }))) camStop(false);
+    } finally { camSyncing = null; if (camAgain) { camAgain = false; setTimeout(camSync, 0); } }
+  })();
+  return camSyncing;
+}
+function pickedDevice(devices) {
+  let id = ""; try { id = localStorage.getItem("zarc-cam-device") || ""; } catch (_) {}
+  if (id && devices.some(d => d.deviceId === id)) return id;
+  const want = (cam.cfg && cam.cfg.device || "").toLowerCase();
+  const hit = want && devices.find(d => d.label.toLowerCase().includes(want));
+  return hit ? hit.deviceId : "";
+}
+async function camStart() {
+  const md = navigator.mediaDevices;
+  if (!md || !md.getUserMedia) { cam.problem = "this window can't use the camera"; cam.denied = true; return; }
+  if (!(await quiet("/api/camera", { action: "claim", id: PAGE_ID }))) { cam.retryAt = Date.now() + 8000; previewSource(); return; }
+  cam.holding = true;
+  cam.starting = (async () => {
+    const c = cam.cfg || {};
+    await new Promise(r => setTimeout(r, 350));                // Z-Arc's reader lets go of the camera first
+    let devices = [];
+    try { devices = (await md.enumerateDevices()).filter(d => d.kind === "videoinput"); } catch (_) {}
+    const id = pickedDevice(devices);
+    const video = { width: { ideal: c.w || 1280 }, height: { ideal: c.h || 720 }, frameRate: { ideal: c.fps || 30 } };
+    let stream = null, err = null;
+    for (const v of id ? [{ ...video, deviceId: { exact: id } }, video] : [video]) {
+      try { stream = await md.getUserMedia({ audio: false, video: v }); break; } catch (e) { err = e; if (e.name === "NotAllowedError") break; }
+    }
+    if (!cam.holding) { if (stream) stream.getTracks().forEach(t => t.stop()); return; }   // let go meanwhile
+    if (!stream) {
+      const name = err && err.name;
+      cam.problem = name === "NotAllowedError" ? "this window wasn't allowed to use the camera (allow it in the address bar's camera icon, then press Reconnect)"
+        : name === "NotFoundError" || name === "OverconstrainedError" ? "no camera found (unplugged?)"
+        : name === "NotReadableError" ? "the camera is busy (another app has it?)" : "the camera wouldn't start" + (err ? " (" + err.message + ")" : "");
+      if (name === "NotAllowedError") cam.denied = true;
+      cam.fails += 1;
+      cam.retryAt = Date.now() + Math.min(60000, 4000 * 2 ** Math.min(4, cam.fails - 1));   // Z-Arc's reader gets a go meanwhile
+      camStop(true, cam.problem);
+      if (document.body.classList.contains("campv")) $("campv-msg").textContent = cam.problem;
+      return;
+    }
+    cam.fails = 0; cam.problem = "";
+    cam.stream = stream; cam.track = stream.getVideoTracks()[0]; cam.startedAt = performance.now();
+    cam.track.onended = () => {                                // unplugged: let go; it comes back on replug
+      if (cam.track && cam.track.readyState === "ended") { camStop(true, "the camera was unplugged"); cam.retryAt = Date.now() + 1500; }
+    };
+    $("campv-vid").srcObject = stream;
+    const pv = $("campv-vid").play();                          // (not awaited: a hidden video may never "start")
+    if (pv && pv.catch) pv.catch(() => {});
+    listDevices();
+    if (document.body.classList.contains("campv")) $("campv-msg").textContent = "";
+    previewSource();
+  })();
+  try { await cam.starting; } finally { cam.starting = null; }
+}
+async function listDevices() {
+  const sel = $("campv-dev");
+  let devices = [];
+  try { devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput"); } catch (_) {}
+  const now = cam.track && cam.track.getSettings ? cam.track.getSettings().deviceId : "";
+  sel.innerHTML = devices.map((d, i) => '<option value="' + esc(d.deviceId) + '"' + (d.deviceId === now ? " selected" : "") + ">"
+    + esc(d.label || "Camera " + (i + 1)) + "</option>").join("");
+  sel.classList.toggle("many", devices.length > 1);
+}
+$("campv-dev").onchange = async e => {
+  try { localStorage.setItem("zarc-cam-device", e.target.value); } catch (_) {}
+  camStop(true); cam.retryAt = 0; await new Promise(r => setTimeout(r, 300)); await camSync(); previewSource();
+};
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener)
+  navigator.mediaDevices.addEventListener("devicechange", () => { cam.retryAt = 0; cam.fails = 0; setTimeout(camSync, 600); });
+document.addEventListener("visibilitychange", () => {
+  cam.hiddenSince = document.hidden ? Date.now() : 0;
+  camSync();
+});
+addEventListener("pageshow", e => { if (e.persisted) location.reload(); });   // back from the browser's cache: start clean
+setInterval(camSync, 4000);                                    // checks in, and lets go after 20 s minimised
+addEventListener("pagehide", () => {                           // closed or reloaded: say so, let go straight away
+  try { fetch("/api/bye", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-Zarc-Token": TOKEN },
+                            body: JSON.stringify({ id: PAGE_ID }) }); } catch (_) {}
+  if (!cam.holding) return;
+  try { fetch("/api/camera", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-Zarc-Token": TOKEN },
+                               body: JSON.stringify({ action: "release", id: PAGE_ID }) }); } catch (_) {}
+});
+
+async function grab() {
+  // A still from the live video, turned and sized the way she gets her pictures.
+  for (let i = 0; i < 30 && !(cam.track && cam.track.readyState === "live"); i++) {
+    if (!cam.holding && !cam.starting) break;
+    await new Promise(r => setTimeout(r, 100));              // still starting up
+  }
+  const t = cam.track;
+  if (!t || t.readyState !== "live") throw new Error(cam.problem || "her interface has no live camera");
+  const c = cam.cfg || {};
+  const settle = (c.warm_ms || 700) - (performance.now() - cam.startedAt);
+  if (settle > 0) await new Promise(r => setTimeout(r, settle));   // the first frames after waking are dark
+  let src = null;
+  if (window.ImageCapture) { try { src = await new ImageCapture(t).grabFrame(); } catch (_) {} }
+  if (!src) {
+    const v = $("campv-vid");
+    for (let i = 0; i < 20 && v.readyState < 2; i++) await new Promise(r => setTimeout(r, 50));
+    src = v;
+  }
+  const sw = src.videoWidth || src.width, sh = src.videoHeight || src.height;
+  if (!sw || !sh) throw new Error("the camera's picture wasn't ready");
+  const rot = c.rotate || 0, turned = rot === 90 || rot === 270;
+  const side = c.side || 768, k = Math.min(1, side / Math.max(sw, sh));
+  const w = Math.round(sw * k), h = Math.round(sh * k);
+  const cv = document.createElement("canvas");
+  cv.width = turned ? h : w; cv.height = turned ? w : h;
+  const g = cv.getContext("2d");
+  g.translate(cv.width / 2, cv.height / 2);
+  if (rot) g.rotate(rot * Math.PI / 180);
+  if (c.mirror) g.scale(-1, 1);
+  g.drawImage(src, -w / 2, -h / 2, w, h);
+  if (src.close) src.close();
+  const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", (c.q || 85) / 100));
+  if (!blob) throw new Error("the picture couldn't be made");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return { jpeg: btoa(bin), w: cv.width, h: cv.height };
+}
+async function snapFor(rid) {
+  try { quiet("/api/camera", { action: "frame", id: PAGE_ID, rid, ...(await grab()) }); }
+  catch (e) { quiet("/api/camera", { action: "frame", id: PAGE_ID, rid, problem: String(e && e.message || e) }); }
+}
+
+// Auto mode: the picture for a typed message is taken when you start typing it, not when you send.
+let typingNoted = false;
+$("text").addEventListener("input", () => {
+  if (!$("text").value.trim()) { typingNoted = false; return; }
+  if (!typingNoted && camMode === "auto") { typingNoted = true; post("/api/camera", { action: "typing" }); }
+});
+
+// ---------------- fitting the window ----------------
+let BASE_FONT = __FONT__;          // the Text size setting; changed live from the Settings tab
+let hideSide = false;
+try { hideSide = localStorage.getItem("zarc-hide-side") === "1"; } catch (_) {}
+let wantLayout = "auto";        // Settings -> Layout ("auto" or "trifold"), from the state
+function fits() {            // the layout this window's size calls for, ignoring your hide button
+  const w = innerWidth, h = innerHeight;
+  if (w < 560 || h < 480) return "chat";
+  if (wantLayout === "trifold" && w >= 900 && h >= 500) return "trifold";
+  if (w >= 1000 && w / h >= 1.15) return "wide";
+  return h >= 760 ? "stacked" : "chat";
+}
+function layout() {
+  const w = innerWidth, B = document.body;
+  const l = hideSide ? "chat" : fits();
+  const was = B.dataset.layout;
+  B.dataset.layout = l;
+  if (l !== "chat") B.classList.remove("sheet");
+  B.classList.toggle("narrow", w < 520);
+  B.classList.toggle("tight", w < 700);
+  // Text a little smaller in small windows, so a half-screen chat still fits whole sentences.
+  const base = BASE_FONT;
+  document.documentElement.style.setProperty("--font", (w < 520 ? base * 0.85 : w < 800 ? base * 0.92 : base) + "px");
+  // A wide window keeps the chat to about half, but never too narrow to read.
+  document.documentElement.style.setProperty("--chat-share", w < 1400 ? "56%" : "50%");
+  $("b-side").classList.toggle("on", l === "chat" && !B.classList.contains("sheet"));   // lit: just the chat
+  const stick = atBottom(); if (stick) requestAnimationFrame(toBottom);
+}
+$("b-side").onclick = () => {
+  // Big enough for the controls: the button hides or shows them for good (remembered).
+  // Too small: it slides them up over the chat, and down again.
+  const B = document.body, roomy = fits() !== "chat";
+  if (roomy) {
+    hideSide = !hideSide;
+    try { localStorage.setItem("zarc-hide-side", hideSide ? "1" : "0"); } catch (_) {}
+    B.classList.remove("sheet");
+  } else {
+    B.classList.toggle("sheet");
+  }
+  layout();
+};
+// Tapping the chat closes the slide-up controls.
+log.addEventListener("click", () => { if (document.body.classList.contains("sheet")) { document.body.classList.remove("sheet"); layout(); } });
+addEventListener("resize", layout);
+layout();
+
+// ---------------- connecting ----------------
+function connect() {
+  const es = new EventSource("/stream?p=" + PAGE_ID);
+  es.onopen = () => { $("offline").style.display = "none"; loadNewest().catch(() => {}); };
+  es.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch (_) {} };
+  es.onerror = () => { es.close(); clearLive(); $("offline").style.display = "flex"; setTimeout(connect, 2500); };
+}
+connect();
+</script>
+</body></html>

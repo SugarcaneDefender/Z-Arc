@@ -1,0 +1,18 @@
+{
+  "kind": "feeling",
+  "enabled": true,
+  "exact": false,
+  "synonyms": [
+    "teasing",
+    "teasingly",
+    "mischievous",
+    "giddy"
+  ],
+  "voice": {
+    "speed": 1.05,
+    "pitch": 0.8,
+    "volume": 0.0
+  },
+  "emote": "",
+  "hint": ""
+}

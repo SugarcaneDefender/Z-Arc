@@ -1,0 +1,4 @@
+# Her camera. Installed separately so a problem here never blocks the rest of Z-Arc.
+# OpenCV reads a plain USB webcam; it has no telemetry and nothing in it talks to the network.
+# "headless": no windows or GUI parts, just the camera and image tools.
+opencv-python-headless>=4.10

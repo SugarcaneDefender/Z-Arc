@@ -1,0 +1,42 @@
+Standard Edition · build 9 · 2026-12-21
+Licensed: PolyForm Shield 1.0.0 (LICENSE.md), source-available. Use it for anything, including making money with
+it, change it and share it; don't sell it or build something that competes with it. The README says so in plain
+words and lists the licenses of what Z-Arc uses; "Before you start" points to the license. Its list is reordered
+(the uncensored-models point last) and its closing line removed.
+Build 8: Setup opens with "Before you start": you accept that your use of Z-Arc is your responsibility (no warranty, AI
+makes mistakes, uncensored models are your choice, adults only, no unlawful use, no liability for the authors).
+Accepting is recorded in config.json (terms_accepted); Quit stops Z-Arc. Existing installs see it once.
+Build 7: Character cards are no longer brought over (the system prompt is where a companion's personality goes); a card
+file in the History list just says so. Character.AI's character.json still names the chats its greetings open.
+Build 6: Setup's History step brings companions over from other apps: Character.AI (its data export, read as
+taking turns from the character's greeting, with a Flip per chat; or exporters that keep who spoke), SillyTavern
+chats, Kindroid, and any other .json/.jsonl chat (it asks which speaker is your companion when it can't tell).
+Each chat shows a preview and can be left out. A note on adapting to Z-Arc shows there and after a console import.
+Build 5: Setup: a Listen button plays "Hello there! How are you today?" in any voice (nothing is saved), and the voice list
+now has all of Kokoro's English voices plus its Japanese and Mandarin ones (speaking English with their accent;
+run install.bat once to fetch them). New optional History step: add Z-Waif logs, as many files and as many times
+as you like, then Import. The pulse wave's bubbles are fewer, smaller and fainter, and quicker and more
+scattered. Her, Him or Them now also covers the "(to herself)" label, the Info, Summaries, Lorebook and Card
+tabs' own wording, every console message and Discord's replies; conversations, memories and prompts stay as
+written.
+Build 4: Setup's third step is now "System Prompt", with a new starter prompt (who she is, how she talks, staying
+grounded, her awareness) and the names you chose written straight into it. The counter says about 1,000
+tokens is ideal (amber past 1,500).
+Build 3: Fixed: on NVIDIA cards install.bat took NVIDIA's runtime zip for the CUDA build (their names end alike), so the
+CUDA build never installed and her brain fell back to Vulkan. Run install.bat again: it fetches the CUDA build
+and switches to it. The installer, updater and setup's first step now speak neutrally (the voice, the brain,
+your companion), since nobody has picked Her, Him or Them yet when they run.
+Build 2: Your graphics card, properly: install.bat now installs llama.cpp's CUDA build (with NVIDIA's runtime) on NVIDIA
+cards, CUDA 13 or 12 to suit the card and driver, with Vulkan beside it as a fallback; Vulkan on AMD and Intel.
+Each build is tested, and the one that runs her brain is the first that actually finds the card. Her voice runs
+on the graphics card too where it can: PyTorch for CUDA on NVIDIA, AMD's ROCm PyTorch on Radeon RX 7700 and up,
+RX 9000 and Ryzen AI Max, tested after installing and checked again each time her voice starts, with the CPU as
+the fallback (speech.device). Her, Him or Them: setup asks, with a voice to match; her card gets {pronouns}, and
+all of Z-Arc's own wording follows (console and interface; conversations, memories and her card are never
+changed).
+Build 1: The first public release, from Maria Edition build 166. New: first-run setup (names, her brain, her card) in
+its own window; six Gemma 4 brains to choose from, each with a bar showing how much of your graphics memory it
+takes (measured: the E4B's per-layer tables stay in RAM), a suggestion for your card, and the download right
+there; a starter character card; the Silver theme; Setup in the menu ([4]) to change any of it later.
+Changed for everyone: neutral display defaults (her model's own nose, eyes behind her bangs); Look is Default,
+Dorfic or Silver. Not included: her game, animal ears and tail (commented out in body.js), the starter sounds.

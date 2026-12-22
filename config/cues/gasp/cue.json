@@ -1,0 +1,10 @@
+{
+  "kind": "sound",
+  "enabled": true,
+  "exact": false,
+  "synonyms": [
+    "gasps"
+  ],
+  "emote": "",
+  "hint": ""
+}

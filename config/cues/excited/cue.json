@@ -1,0 +1,18 @@
+{
+  "kind": "feeling",
+  "enabled": true,
+  "exact": false,
+  "synonyms": [
+    "excitedly",
+    "thrilled",
+    "eager",
+    "hyped"
+  ],
+  "voice": {
+    "speed": 1.08,
+    "pitch": 1.0,
+    "volume": 1.0
+  },
+  "emote": "",
+  "hint": ""
+}
